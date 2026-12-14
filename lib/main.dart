@@ -1,0 +1,105 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import 'config/dependencies.dart';
+import 'data/repositories/auth_repository.dart';
+import 'data/repositories/store_repository.dart';
+import 'data/services/api_client.dart';
+import 'data/services/local_store.dart';
+import 'data/services/token_store.dart';
+import 'domain/models/store_config.dart';
+import 'routing/router.dart';
+import 'ui/core/theme.dart';
+import 'ui/features/checkout/demo_payment_launcher.dart';
+import 'ui/features/checkout/payment_launcher.dart';
+import 'utils/result.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final local = await LocalStore.open();
+  final credentials = ApiCredentials(deviceId: local.deviceId());
+  runApp(EcommerceApp(
+    api: createApiClient(credentials),
+    credentials: credentials,
+    local: local,
+    tokens: isDemo ? MemoryTokenStore() : SecureTokenStore(),
+    payments: isDemo ? DemoPaymentLauncher() : NativePaymentLauncher(),
+  ));
+}
+
+/// Loads the store's settings and theme and restores the signed-in
+/// customer, then shows the storefront. If the store can't be reached, it
+/// starts with the default theme and each screen offers a retry.
+class EcommerceApp extends StatefulWidget {
+  const EcommerceApp({
+    super.key,
+    required this.api,
+    required this.credentials,
+    required this.local,
+    required this.tokens,
+    required this.payments,
+  });
+
+  final ApiClient api;
+  final ApiCredentials credentials;
+  final LocalStore local;
+  final TokenStore tokens;
+  final PaymentLauncher payments;
+
+  @override
+  State<EcommerceApp> createState() => _EcommerceAppState();
+}
+
+class _EcommerceAppState extends State<EcommerceApp> {
+  late final StoreRepository _store = StoreRepository(api: widget.api);
+  late final AuthRepository _auth = AuthRepository(api: widget.api, credentials: widget.credentials, tokens: widget.tokens);
+  late final GoRouter _router = createRouter(_auth);
+  StoreConfig? _config;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    final restoring = _auth.restore();
+    final config = await _store.loadConfig();
+    await restoring;
+    if (!mounted) return;
+    setState(() => _config = config is Ok<StoreConfig> ? config.value : StoreConfig.fallback);
+  }
+
+  @override
+  void dispose() {
+    _router.dispose();
+    _auth.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = _config;
+    if (config == null) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.build(BrandTheme.fallback),
+        home: const Scaffold(body: Center(child: CircularProgressIndicator())),
+      );
+    }
+
+    return MultiProvider(
+      providers: [
+        Provider.value(value: config),
+        ...providers(api: widget.api, store: _store, auth: _auth, local: widget.local, payments: widget.payments),
+      ],
+      child: MaterialApp.router(
+        title: config.siteName,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.build(config.theme),
+        routerConfig: _router,
+      ),
+    );
+  }
+}
