@@ -12,6 +12,7 @@ import '../../../core/widgets/price.dart';
 import '../../../core/widgets/states.dart';
 import '../view_models/orders_view_model.dart';
 import 'address_form_screen.dart';
+import 'support_screens.dart';
 
 String _date(DateTime? d) => d == null ? '' : DateFormat('d MMM yyyy').format(d);
 
@@ -112,21 +113,25 @@ class OrdersScreen extends StatefulWidget {
 }
 
 class _OrdersScreenState extends State<OrdersScreen> {
+  /// The view model from the first build; later router rebuilds pass new
+  /// instances that must not replace the loaded one.
+  late final _vm = widget.viewModel;
+
   @override
   void initState() {
     super.initState();
-    widget.viewModel.load();
+    _vm.load();
   }
 
   @override
   void dispose() {
-    widget.viewModel.dispose();
+    _vm.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final vm = widget.viewModel;
+    final vm = _vm;
     return Scaffold(
       appBar: AppBar(title: const Text('My orders')),
       body: ListenableBuilder(
@@ -208,21 +213,25 @@ class OrderDetailScreen extends StatefulWidget {
 }
 
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
+  /// The view model from the first build; later router rebuilds pass new
+  /// instances that must not replace the loaded one.
+  late final _vm = widget.viewModel;
+
   @override
   void initState() {
     super.initState();
-    widget.viewModel.load();
+    _vm.load();
   }
 
   @override
   void dispose() {
-    widget.viewModel.dispose();
+    _vm.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final vm = widget.viewModel;
+    final vm = _vm;
     return Scaffold(
       appBar: AppBar(title: Text('Order #${vm.orderNumber}')),
       body: ListenableBuilder(
@@ -241,6 +250,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 padding: EdgeInsets.all(size.gutter),
                 children: [
                   _Header(order: o),
+                  if (o.canCancel || (o.returns?.canRequest ?? false)) _Actions(order: o, vm: vm),
                   const SizedBox(height: 12),
                   if (size.isCompact) ...[items, const SizedBox(height: 12), side]
                   else
@@ -316,6 +326,47 @@ class _Header extends StatelessWidget {
   }
 }
 
+class _Actions extends StatelessWidget {
+  const _Actions({required this.order, required this.vm});
+  final OrderDetail order;
+  final OrderDetailViewModel vm;
+
+  Future<void> _cancel(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Cancel this order?'),
+        content: const Text('If you paid online, the refund is started automatically.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Keep order')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Cancel order')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final message = await vm.cancel();
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Wrap(spacing: 10, runSpacing: 10, children: [
+          if (order.canCancel)
+            OutlinedButton.icon(onPressed: () => _cancel(context), icon: const Icon(Icons.cancel_outlined), label: const Text('Cancel order')),
+          if (order.returns?.canRequest ?? false)
+            OutlinedButton.icon(
+              onPressed: () async {
+                final done = await showReturnRequest(context, order.returns!);
+                if (done == true) await vm.load();
+              },
+              icon: const Icon(Icons.assignment_return_outlined),
+              label: const Text('Return items'),
+            ),
+        ]),
+      );
+}
+
 class _Items extends StatelessWidget {
   const _Items({required this.order});
   final OrderDetail order;
@@ -331,7 +382,7 @@ class _Items extends StatelessWidget {
             leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox.square(dimension: 52, child: AppImage(l.image))),
             title: Text(l.name, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text([if (l.variantName != null) l.variantName!, 'Qty ${l.quantity}'].join(' · ')),
-            trailing: Text(formatMoney(context, l.totalPrice), style: text.titleSmall),
+            trailing: Text(formatOrderMoney(l.totalPrice, currency: order.currency, rate: order.exchangeRate), style: text.titleSmall),
           ),
       ]),
     );
@@ -345,6 +396,7 @@ class _Totals extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    String money(double v) => formatOrderMoney(v, currency: order.currency, rate: order.exchangeRate);
     Widget row(String l, String v, {TextStyle? style}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Row(children: [Expanded(child: Text(l, style: style)), Text(v, style: style)]),
@@ -353,11 +405,11 @@ class _Totals extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(children: [
-          row('Subtotal', formatMoney(context, order.subtotal)),
-          if (order.discount > 0) row('Discount${order.couponCode != null ? ' (${order.couponCode})' : ''}', '-${formatMoney(context, order.discount)}'),
-          for (final c in order.charges) row(c.label, formatMoney(context, c.amount)),
+          row('Subtotal', money(order.subtotal)),
+          if (order.discount > 0) row('Discount${order.couponCode != null ? ' (${order.couponCode})' : ''}', '-${money(order.discount)}'),
+          for (final c in order.charges) row(c.label, money(c.amount)),
           const Divider(height: 20),
-          row('Total', formatMoney(context, order.summary.total), style: text.titleMedium),
+          row('Total', money(order.summary.total), style: text.titleMedium),
           row('Payment', (order.summary.paymentMethod ?? '').toUpperCase(), style: text.bodySmall),
           if (order.invoiceUrl != null)
             Align(
@@ -400,25 +452,29 @@ class AddressesScreen extends StatefulWidget {
 }
 
 class _AddressesScreenState extends State<AddressesScreen> {
+  /// The view model from the first build; later router rebuilds pass new
+  /// instances that must not replace the loaded one.
+  late final _vm = widget.viewModel;
+
   @override
   void initState() {
     super.initState();
-    widget.viewModel.load();
+    _vm.load();
   }
 
   @override
   void dispose() {
-    widget.viewModel.dispose();
+    _vm.dispose();
     super.dispose();
   }
 
   void _edit([Address? address]) => Navigator.of(context).push(MaterialPageRoute<Address>(
-        builder: (_) => AddressFormScreen(initial: address, onSave: widget.viewModel.save),
+        builder: (_) => AddressFormScreen(initial: address, onSave: _vm.save),
       ));
 
   @override
   Widget build(BuildContext context) {
-    final vm = widget.viewModel;
+    final vm = _vm;
     return Scaffold(
       appBar: AppBar(title: const Text('Saved addresses')),
       floatingActionButton: FloatingActionButton.extended(onPressed: _edit, icon: const Icon(Icons.add), label: const Text('Add address')),

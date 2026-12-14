@@ -42,6 +42,18 @@ class FacetValue {
   final int count;
 }
 
+/// A group of filter values, e.g. "Size" (S, M, L) or "Material".
+@immutable
+class FacetGroup {
+  const FacetGroup({required this.key, required this.label, required this.values, this.isColour = false});
+
+  /// Sent back to the API: the variant key (lower-case name) or spec name.
+  final String key;
+  final String label;
+  final List<FacetValue> values;
+  final bool isColour;
+}
+
 /// Filters available for the current listing, computed by the backend.
 @immutable
 class ListingFacets {
@@ -54,6 +66,8 @@ class ListingFacets {
     this.tags = const [],
     this.ratings = const [],
     this.categories = const [],
+    this.variants = const [],
+    this.specs = const [],
   });
 
   final int total;
@@ -65,8 +79,22 @@ class ListingFacets {
   final List<FacetValue> ratings;
   final List<FacetValue> categories;
 
+  /// Size, colour and other variant options (`variants[key][]`).
+  final List<FacetGroup> variants;
+
+  /// Filterable specifications (`spec[name][]`).
+  final List<FacetGroup> specs;
+
   bool get hasPriceRange => priceMax > priceMin;
 }
+
+typedef FacetSelection = Map<String, Set<String>>;
+
+bool _selectionEquals(FacetSelection a, FacetSelection b) =>
+    a.length == b.length && a.entries.every((e) => setEquals(b[e.key], e.value));
+
+int _selectionHash(FacetSelection s) =>
+    Object.hashAllUnordered(s.entries.map((e) => Object.hash(e.key, Object.hashAllUnordered(e.value))));
 
 /// The filters and sort the shopper picked. Turned into query parameters
 /// that match the website's listing URLs, so the API filters identically.
@@ -82,6 +110,8 @@ class ListingQuery {
     this.brands = const {},
     this.tags = const {},
     this.category,
+    this.variants = const {},
+    this.specs = const {},
   });
 
   final String? search;
@@ -93,6 +123,8 @@ class ListingQuery {
   final Set<String> brands;
   final Set<String> tags;
   final String? category;
+  final FacetSelection variants;
+  final FacetSelection specs;
 
   /// Number of active filters (not counting sort and search text).
   int get activeFilterCount =>
@@ -101,7 +133,9 @@ class ListingQuery {
       (rating != null ? 1 : 0) +
       brands.length +
       tags.length +
-      (category != null ? 1 : 0);
+      (category != null ? 1 : 0) +
+      variants.values.fold<int>(0, (s, v) => s + v.length) +
+      specs.values.fold<int>(0, (s, v) => s + v.length);
 
   ListingQuery copyWith({
     String? search,
@@ -113,6 +147,8 @@ class ListingQuery {
     Set<String>? brands,
     Set<String>? tags,
     String? Function()? category,
+    FacetSelection? variants,
+    FacetSelection? specs,
   }) {
     return ListingQuery(
       search: search ?? this.search,
@@ -124,7 +160,18 @@ class ListingQuery {
       brands: brands ?? this.brands,
       tags: tags ?? this.tags,
       category: category != null ? category() : this.category,
+      variants: variants ?? this.variants,
+      specs: specs ?? this.specs,
     );
+  }
+
+  /// Toggles one value in a facet group (variants or specs).
+  static FacetSelection toggle(FacetSelection current, String key, String value, bool on) {
+    final next = {for (final e in current.entries) e.key: {...e.value}};
+    final set = next.putIfAbsent(key, () => <String>{});
+    on ? set.add(value) : set.remove(value);
+    if (set.isEmpty) next.remove(key);
+    return next;
   }
 
   ListingQuery clearFilters() => ListingQuery(search: search, sort: sort);
@@ -136,26 +183,43 @@ class ListingQuery {
         if (minPrice != null) 'min_price': '$minPrice',
         if (maxPrice != null) 'max_price': '$maxPrice',
         if (inStock) 'in_stock': '1',
-        if (rating != null) 'rating': rating,
+        if (rating != null) 'min_rating': rating,
         if (brands.isNotEmpty) 'brand[]': brands.toList(),
         if (tags.isNotEmpty) 'tag[]': tags.toList(),
         if (category != null) 'category': category,
+        for (final e in variants.entries)
+          if (e.value.isNotEmpty) 'variants[${e.key}][]': e.value.toList(),
+        for (final e in specs.entries)
+          if (e.value.isNotEmpty) 'spec[${e.key}][]': e.value.toList(),
       };
 
   /// Builds a query from a website URL's parameters (e.g. a banner link).
   factory ListingQuery.fromUri(Uri uri) {
     final p = uri.queryParametersAll;
     String? one(String k) => p[k]?.firstOrNull;
+    FacetSelection group(String prefix) {
+      final out = <String, Set<String>>{};
+      final pattern = RegExp('^${RegExp.escape(prefix)}' r'\[([^\]]+)\](\[\d*\])?$');
+      for (final e in p.entries) {
+        final m = pattern.firstMatch(e.key);
+        if (m != null) out.putIfAbsent(m.group(1)!, () => {}).addAll(e.value.where((v) => v.isNotEmpty));
+      }
+      out.removeWhere((_, v) => v.isEmpty);
+      return out;
+    }
+
     return ListingQuery(
       search: one('q'),
       sort: one('sort') ?? 'latest',
       minPrice: int.tryParse(one('min_price') ?? ''),
       maxPrice: int.tryParse(one('max_price') ?? ''),
       inStock: one('in_stock') == '1',
-      rating: one('rating'),
+      rating: one('min_rating') ?? one('rating'),
       brands: {...?p['brand[]'], ...?p['brand']},
       tags: {...?p['tag[]'], ...?p['tag']},
       category: one('category'),
+      variants: group('variants'),
+      specs: group('spec'),
     );
   }
 
@@ -170,11 +234,13 @@ class ListingQuery {
       other.rating == rating &&
       setEquals(other.brands, brands) &&
       setEquals(other.tags, tags) &&
-      other.category == category;
+      other.category == category &&
+      _selectionEquals(other.variants, variants) &&
+      _selectionEquals(other.specs, specs);
 
   @override
-  int get hashCode => Object.hash(search, sort, minPrice, maxPrice, inStock,
-      rating, Object.hashAllUnordered(brands), Object.hashAllUnordered(tags), category);
+  int get hashCode => Object.hash(search, sort, minPrice, maxPrice, inStock, rating, Object.hashAllUnordered(brands),
+      Object.hashAllUnordered(tags), category, _selectionHash(variants), _selectionHash(specs));
 }
 
 @immutable

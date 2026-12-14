@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'checkout.dart';
+import 'support.dart';
 
 @immutable
 class OrderSummary {
@@ -59,6 +60,11 @@ class OrderEvent {
 @immutable
 class OrderDetail {
   const OrderDetail({
+    this.orderId = 0,
+    this.currency,
+    this.exchangeRate = 1,
+    this.canCancel = false,
+    this.returns,
     required this.summary,
     required this.lines,
     required this.subtotal,
@@ -76,6 +82,13 @@ class OrderDetail {
     this.invoiceUrl,
   });
 
+  final int orderId;
+
+  /// Currency and rate the order was placed in (amounts are in base currency).
+  final String? currency;
+  final double exchangeRate;
+  final bool canCancel;
+  final ReturnOptions? returns;
   final OrderSummary summary;
   final List<OrderLine> lines;
   final double subtotal;

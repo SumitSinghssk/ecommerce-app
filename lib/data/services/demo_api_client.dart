@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../../utils/result.dart';
 import 'api_client.dart';
 import 'demo_account.dart';
+import 'demo_shop.dart';
 
 /// Offline stand-in for the Laravel `/api/v1` endpoints. It returns JSON in
 /// exactly the same shape, so the whole app (parsing included) can be run
@@ -15,6 +16,7 @@ class DemoApiClient extends ApiClient {
   final Duration latency;
   final ApiCredentials credentials;
   final _account = DemoAccount();
+  final _shop = DemoShop();
 
   @override
   Future<Result<Map<String, dynamic>>> send(
@@ -24,6 +26,11 @@ class DemoApiClient extends ApiClient {
     Map<String, dynamic>? body,
   }) async {
     if (latency > Duration.zero) await Future<void>.delayed(latency);
+    final seg = path.split('/').where((s) => s.isNotEmpty).toList();
+    final extra = _shop.handle(method, seg, query ?? const {}, body ?? const {},
+        someCards: (n) => _products.where((p) => p.regular != null).take(n).map(_card).toList(),
+        cardsFor: (ids) => [for (final id in ids) ..._products.where((p) => p.id == id).map(_card)]);
+    if (extra != null) return extra;
     if (method != 'GET' || _account.handles(path)) {
       return _account.handle(method, path, body ?? const {}, credentials, _priceOf);
     }
@@ -41,7 +48,7 @@ class DemoApiClient extends ApiClient {
 
     switch (segments) {
       case ['config']:
-        return Result.ok(_config);
+        return Result.ok({..._config, 'currency': _shop.configCurrency()});
       case ['home']:
         return Result.ok(_home());
       case ['categories']:
@@ -54,6 +61,12 @@ class DemoApiClient extends ApiClient {
           'breadcrumbs': <Object>[],
           ..._listing(q, _products.where((p) => p.categorySlug == slug).toList()),
         });
+      case ['search', 'suggest']:
+        final text = (q['q'] as String? ?? '').toLowerCase().trim();
+        final hits = text.length < 2
+            ? const <_P>[]
+            : _products.where((p) => p.title.toLowerCase().contains(text) || p.brand.toLowerCase().contains(text)).take(10).toList();
+        return Result.ok({'products': hits.map(_card).toList(), 'total': hits.length});
       case ['search']:
         final text = (q['q'] as String? ?? '').toLowerCase().trim();
         var items = _products
@@ -213,12 +226,14 @@ class DemoApiClient extends ApiClient {
     final min = int.tryParse('${q['min_price'] ?? ''}');
     final max = int.tryParse('${q['max_price'] ?? ''}');
     final brands = (q['brand[]'] as List?)?.cast<String>().toSet() ?? const <String>{};
-    final rating = double.tryParse('${q['rating'] ?? ''}');
+    final rating = double.tryParse('${q['min_rating'] ?? ''}');
+    final sizes = (q['variants[size][]'] as List?)?.cast<String>() ?? const <String>[];
     if (min != null) items = items.where((p) => p.price >= min).toList();
     if (max != null) items = items.where((p) => p.price <= max).toList();
     if (q['in_stock'] == '1') items = items.where((p) => p.stock > 0).toList();
     if (brands.isNotEmpty) items = items.where((p) => brands.contains(p.brand.toLowerCase())).toList();
     if (rating != null) items = items.where((p) => p.rating >= rating).toList();
+    if (sizes.isNotEmpty) items = items.where((p) => p.hasSizes).toList();
 
     final sort = q['sort'] as String? ?? 'latest';
     // Like the website: in-stock products first, then the chosen sort.
@@ -266,6 +281,24 @@ class DemoApiClient extends ApiClient {
             {'slug': b.toLowerCase(), 'name': b, 'count': source.where((p) => p.brand == b).length},
         ],
         'tags': <Object>[],
+        'variants': [
+          if (source.any((p) => p.hasSizes))
+            {
+              'key': 'size',
+              'name': 'Size',
+              'is_colour': false,
+              'options': ['S', 'M', 'L', 'XL'],
+              'counts': {for (final o in ['S', 'M', 'L', 'XL']) o: source.where((p) => p.hasSizes).length},
+            },
+        ],
+        'specifications': [
+          {
+            'name': 'Country of origin',
+            'values': [
+              {'value': 'India', 'count': source.length},
+            ],
+          },
+        ],
         'stock': {'in_stock': source.where((p) => p.stock > 0).length},
         'categories': {
           'items': [
@@ -390,6 +423,14 @@ class DemoApiClient extends ApiClient {
             {'name': 'Meera', 'rating': 4, 'comment': 'Lovely mugs, exactly as pictured. Packaging was very secure.', 'verified': false, 'product': {'title': 'Ceramic Mug Set', 'slug': 'ceramic-mug-set'}},
           ],
         },
+        {
+          'id': '10',
+          'type': 'flash-sale',
+          'title': 'Flash sale',
+          'subtitle': 'Extra 20% off for 48 hours',
+          'ends_in': 7200,
+          'products': cards(_products.where((p) => p.regular != null).take(8)),
+        },
         {'id': '9', 'type': 'recently-viewed', 'title': 'Recently viewed', 'limit': 8},
       ],
     };
@@ -426,6 +467,8 @@ class DemoApiClient extends ApiClient {
         'description': '<p>The <strong>${p.title}</strong> by ${p.brand} is made to last, with carefully chosen materials and a finish you will notice every day.</p>'
             '<ul><li>Premium quality build</li><li>Designed for everyday use</li><li>Easy care</li></ul>',
         'category': card['category'],
+        'video': p.id % 3 == 0 ? {'type': 'embed', 'src': 'https://www.youtube-nocookie.com/embed/demo'} : null,
+        'flash_sale': p.regular != null ? {'name': 'Weekend Flash Sale', 'banner': 'Ends soon', 'ends_in': 7200} : null,
         'base_selling_price': p.price,
         'base_regular_price': p.regular ?? p.price,
         'base_selling_price_formatted': card['price_formatted'],
@@ -473,6 +516,20 @@ class DemoApiClient extends ApiClient {
         ],
         'is_bestseller': card['is_bestseller'],
         'sold_this_week': p.reviews ~/ 6,
+        'size_chart': p.hasSizes
+            ? {
+                'name': 'Size guide',
+                'unit': 'inches',
+                'columns': ['Size', 'Chest', 'Length'],
+                'rows': [
+                  ['S', '36', '27'],
+                  ['M', '38', '28'],
+                  ['L', '40', '29'],
+                  ['XL', '42', '30'],
+                ],
+                'tips': ['Measure around the fullest part of your chest.'],
+              }
+            : null,
       },
       'review_stats': {
         'average_rating': double.parse(p.rating.toStringAsFixed(1)),
@@ -480,6 +537,25 @@ class DemoApiClient extends ApiClient {
         'rating_distribution': {'5': (p.reviews * .6).round(), '4': (p.reviews * .25).round(), '3': (p.reviews * .1).round(), '2': 0, '1': (p.reviews * .05).round()},
       },
       'related': _products.where((o) => o.categorySlug == p.categorySlug && o.id != p.id).take(8).map(_card).toList(),
+      'bought_together': [
+        for (final o in _products.where((o) => o.categorySlug != p.categorySlug && o.stock > 0).take(2))
+          {'id': o.id, 'title': o.title, 'slug': o.slug, 'image': _img(o.slug), 'variant_id': null, 'price': o.price, 'price_formatted': _money(o.price), 'available': true},
+      ],
+      'bundles': [
+        {
+          'id': p.id,
+          'title': 'Complete the look',
+          'price': p.price + 499 - 100,
+          'discount': 100,
+          'in_stock': true,
+          'needs_choice': false,
+          'items': [
+            {'product_id': p.id, 'variant_id': null, 'title': p.title, 'slug': p.slug, 'image': _img(p.slug), 'quantity': 1, 'price': p.price, 'available': true, 'needs_choice': p.hasSizes},
+            {'product_id': 27, 'variant_id': null, 'title': 'Aviator Sunglasses', 'slug': 'aviator-sunglasses', 'image': _img('aviator-sunglasses'), 'quantity': 1, 'price': 499.0, 'available': true, 'needs_choice': false},
+          ],
+        },
+      ],
+      'review_config': {'enabled': true, 'require_purchase': true, 'can_review': p.id.isOdd, 'logged_in': true},
       'url': 'https://example.com/product/${p.slug}',
     };
   }

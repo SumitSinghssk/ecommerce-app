@@ -1,4 +1,5 @@
 import '../../domain/models/catalog.dart';
+import '../../domain/models/extras.dart';
 import '../../domain/models/home_section.dart';
 import '../../domain/models/product.dart';
 import '../../domain/models/product_detail.dart';
@@ -28,6 +29,8 @@ abstract final class Mappers {
       currencyCode: asString(currency['code'], 'INR'),
       currencySymbol: asString(currency['symbol'], '₹'),
       currencyDecimals: asInt(currency['decimals'], 2),
+      currencyRate: asDouble(currency['rate'], 1) <= 0 ? 1 : asDouble(currency['rate'], 1),
+      currencySwitchable: asBool(currency['switchable']),
       facts: StoreFacts(
         freeShippingFrom: asDoubleOrNull(store['free_shipping_from']),
         deliveryDays: asStringOrNull(store['delivery_days']),
@@ -251,6 +254,18 @@ abstract final class Mappers {
             .toList();
         return brands.isEmpty ? null : BrandLogosSection(id: id, title: title, subtitle: subtitle, brands: brands);
 
+      case 'flash-sale':
+        final products = productCards(s['products']);
+        if (products.isEmpty) return null;
+        final ends = asIntOrNull(s['ends_in']);
+        return FlashSaleSection(
+          id: id,
+          title: title ?? 'Flash sale',
+          subtitle: subtitle,
+          products: products,
+          endsIn: ends == null ? null : Duration(seconds: ends),
+        );
+
       case 'recently-viewed':
         return RecentlyViewedSection(id: id, title: title, subtitle: subtitle, limit: asInt(s['limit'], 8));
 
@@ -320,6 +335,31 @@ abstract final class Mappers {
                 ))
             .where((c) => c.value.isNotEmpty)
             .toList(),
+        variants: asMapList(filters['variants'])
+            .map((v) {
+              final counts = asMap(v['counts']);
+              return FacetGroup(
+                key: asString(v['key'], asString(v['name']).toLowerCase()),
+                label: asString(v['name'], asString(v['key'])),
+                isColour: asBool(v['is_colour']),
+                values: asStringList(v['options'])
+                    .map((o) => FacetValue(value: o, label: o, count: asInt(counts[o])))
+                    .toList(),
+              );
+            })
+            .where((g) => g.values.length > 1)
+            .toList(),
+        specs: asMapList(filters['specifications'])
+            .map((spec) => FacetGroup(
+                  key: asString(spec['name']),
+                  label: asString(spec['name']),
+                  values: asMapList(spec['values'])
+                      .map((v) => FacetValue(value: asString(v['value']), label: asString(v['value']), count: asInt(v['count'])))
+                      .where((v) => v.value.isNotEmpty)
+                      .toList(),
+                ))
+            .where((g) => g.key.isNotEmpty && g.values.isNotEmpty)
+            .toList(),
       ),
       title: asStringOrNull(category['name']),
       description: asStringOrNull(category['description']),
@@ -332,6 +372,10 @@ abstract final class Mappers {
     final active = asMap(p['active']);
     final catalog = asMap(json['catalog']);
     final stats = asMap(json['review_stats']);
+    final review = asMap(json['review_config']);
+    final sizeChart = asMap(catalog['size_chart']);
+    final video = asMap(p['video']);
+    final flash = asMap(p['flash_sale']);
 
     final images = asMapList(p['base_images']).map(image).whereType<ProductImage>().toList();
 
@@ -425,6 +469,74 @@ abstract final class Mappers {
       soldThisWeek: asInt(catalog['sold_this_week']),
       isBestseller: asBool(catalog['is_bestseller']),
       url: asStringOrNull(json['url']),
+      sizeChart: sizeChart.isEmpty
+          ? null
+          : SizeChart(
+              name: asString(sizeChart['name'], 'Size guide'),
+              unit: asStringOrNull(sizeChart['unit']),
+              columns: asStringList(sizeChart['columns']),
+              rows: [
+                for (final row in (sizeChart['rows'] as List? ?? const []))
+                  if (row is List) row.map((c) => asString(c)).toList() else if (row is Map) row.values.map((c) => asString(c)).toList(),
+              ],
+              tips: asStringList(sizeChart['tips']),
+              image: asStringOrNull(sizeChart['image']),
+            ),
+      video: asStringOrNull(video['src']) == null
+          ? null
+          : ProductVideo(url: asString(video['src']), embedded: asString(video['type']) == 'embed'),
+      flash: flash.isEmpty
+          ? null
+          : FlashOffer(
+              name: asString(flash['name'], 'Flash sale'),
+              banner: asStringOrNull(flash['banner']),
+              endsIn: asIntOrNull(flash['ends_in']) == null ? null : Duration(seconds: asInt(flash['ends_in'])),
+              left: asIntOrNull(flash['left']),
+            ),
+      boughtTogether: asMapList(json['bought_together'])
+          .map((t) => TogetherItem(
+                productId: asInt(t['id']),
+                variantId: asIntOrNull(t['variant_id']),
+                title: asString(t['title']),
+                slug: asString(t['slug']),
+                price: asDouble(t['price']),
+                priceFormatted: asString(t['price_formatted']),
+                label: asStringOrNull(t['label']),
+                image: asStringOrNull(t['image']),
+                available: asBool(t['available']),
+              ))
+          .toList(),
+      bundles: asMapList(json['bundles'])
+          .map((b) => Bundle(
+                id: asInt(b['id']),
+                title: asString(b['title'], 'Bundle'),
+                price: asDouble(b['price']),
+                discount: asDouble(b['discount']),
+                inStock: b['in_stock'] == null || asBool(b['in_stock']),
+                needsChoice: asBool(b['needs_choice']),
+                items: asMapList(b['items'])
+                    .map((i) => BundleItem(
+                          productId: asInt(i['product_id']),
+                          variantId: asIntOrNull(i['variant_id']),
+                          title: asString(i['title']),
+                          slug: asString(i['slug']),
+                          variant: asStringOrNull(i['variant']),
+                          image: asStringOrNull(i['image']),
+                          quantity: asInt(i['quantity'], 1),
+                          price: asDouble(i['price']),
+                          available: i['available'] == null || asBool(i['available']),
+                          needsChoice: asBool(i['needs_choice']),
+                        ))
+                    .toList(),
+              ))
+          .where((b) => b.items.isNotEmpty)
+          .toList(),
+      reviewConfig: ReviewConfig(
+        enabled: review['enabled'] == null || asBool(review['enabled']),
+        canReview: asBool(review['can_review']),
+        requirePurchase: asBool(review['require_purchase']),
+        loggedIn: asBool(review['logged_in']),
+      ),
     );
   }
 }

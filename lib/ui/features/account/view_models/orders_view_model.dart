@@ -53,6 +53,16 @@ class OrdersViewModel extends ChangeNotifier {
 }
 
 class OrderDetailViewModel extends ChangeNotifier {
+  /// Cancels the order; returns the message to show.
+  Future<String> cancel() async {
+    final r = await _account.cancelOrder(orderNumber);
+    await load();
+    return switch (r) {
+      Ok(:final value) => value,
+      Error(:final error) => error.toString(),
+    };
+  }
+
   OrderDetailViewModel({required AccountRepository account, required this.orderNumber}) : _account = account;
 
   final AccountRepository _account;

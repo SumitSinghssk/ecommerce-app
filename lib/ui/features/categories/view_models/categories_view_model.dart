@@ -7,6 +7,16 @@ import '../../../../utils/result.dart';
 class CategoriesViewModel extends ChangeNotifier {
   CategoriesViewModel({required StoreRepository store}) : _store = store;
 
+  bool _attached = false;
+
+  void _reload() => load(refresh: true);
+
+  @override
+  void dispose() {
+    if (_attached) _store.version.removeListener(_reload);
+    super.dispose();
+  }
+
   final StoreRepository _store;
 
   List<CategoryNode> _categories = const [];
@@ -22,6 +32,10 @@ class CategoriesViewModel extends ChangeNotifier {
   String? get error => _error;
 
   Future<void> load({bool refresh = false}) async {
+    if (!_attached) {
+      _attached = true;
+      _store.version.addListener(_reload);
+    }
     _loading = true;
     _error = null;
     notifyListeners();

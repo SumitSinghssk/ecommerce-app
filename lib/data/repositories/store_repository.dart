@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../domain/models/catalog.dart';
 import '../../domain/models/home_section.dart';
 import '../../domain/models/product.dart';
@@ -21,11 +23,28 @@ class StoreRepository {
 
   StoreConfig get config => _config ?? StoreConfig.fallback;
 
+  /// Changes when store data must be reloaded (e.g. the currency changed).
+  final ValueNotifier<int> version = ValueNotifier(0);
+
+  /// The latest store config; the app re-themes / re-prices when it changes.
+  final ValueNotifier<StoreConfig?> configListenable = ValueNotifier(null);
+
+  /// After switching currency: prices from the server change everywhere.
+  Future<void> refreshAll() async {
+    _home = null;
+    _categories = null;
+    _details.clear();
+    await loadConfig();
+    version.value++;
+  }
+
   Future<Result<StoreConfig>> loadConfig() async {
     final result = await _api.get('config');
     switch (result) {
       case Ok(:final value):
-        return Result.ok(_config = Mappers.config(value));
+        _config = Mappers.config(value);
+        configListenable.value = _config;
+        return Result.ok(_config!);
       case Error(:final error):
         return Result.error(error);
     }
@@ -56,6 +75,10 @@ class StoreRepository {
     final path = categorySlug == null ? 'search' : 'categories/${Uri.encodeComponent(categorySlug)}';
     return _map(await _api.get(path, query: query.toQueryParameters(page: page)), Mappers.listing);
   }
+
+  /// Quick product suggestions while typing (website's header search).
+  Future<Result<List<ProductSummary>>> suggest(String text) async =>
+      _map(await _api.get('search/suggest', query: {'q': text}), (json) => Mappers.productCards(json['products']));
 
   Future<Result<ProductDetail>> product(String slug, {bool refresh = false}) async {
     if (!refresh && _details[slug] != null) return Result.ok(_details[slug]!);

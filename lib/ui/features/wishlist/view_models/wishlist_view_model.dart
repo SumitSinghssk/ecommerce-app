@@ -10,9 +10,9 @@ import '../../../../utils/result.dart';
 class WishlistViewModel extends ChangeNotifier {
   WishlistViewModel({required StoreRepository store, required WishlistRepository wishlist})
       : _store = store,
-        _wishlist = wishlist {
-    _wishlist.addListener(_onWishlistChanged);
-  }
+        _wishlist = wishlist;
+
+  bool _attached = false;
 
   final StoreRepository _store;
   final WishlistRepository _wishlist;
@@ -27,6 +27,10 @@ class WishlistViewModel extends ChangeNotifier {
   String? get error => _error;
 
   Future<void> load() async {
+    if (!_attached) {
+      _attached = true;
+      _wishlist.addListener(_onWishlistChanged);
+    }
     _loading = true;
     _error = null;
     notifyListeners();
@@ -54,7 +58,7 @@ class WishlistViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
-    _wishlist.removeListener(_onWishlistChanged);
+    if (_attached) _wishlist.removeListener(_onWishlistChanged);
     super.dispose();
   }
 }

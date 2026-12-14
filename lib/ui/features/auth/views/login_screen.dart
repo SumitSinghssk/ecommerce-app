@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../data/repositories/auth_repository.dart';
 import '../../../../domain/models/store_config.dart';
 import '../../../core/layout/breakpoints.dart';
 import '../../../core/widgets/app_image.dart';
@@ -26,17 +27,35 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  /// The view model from the first build; later router rebuilds pass new
+  /// instances that must not replace the loaded one.
+  late final _vm = widget.viewModel;
+
   bool _finished = false;
+  late final AuthRepository _auth = context.read<AuthRepository>();
 
   @override
   void initState() {
     super.initState();
-    widget.viewModel.init();
-    widget.viewModel.addListener(_onChange);
+    _vm.init();
+    _vm.addListener(_onChange);
+    // Also watch the sign-in state itself: the router may rebuild this page
+    // as a new screen when the customer signs in, and that screen must
+    // still close.
+    _auth.addListener(_onAuth);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onAuth());
   }
 
   void _onChange() {
-    if (widget.viewModel.stage != LoginStage.done || !mounted || _finished) return;
+    if (_vm.stage == LoginStage.done) _finish();
+  }
+
+  void _onAuth() {
+    if (_auth.isSignedIn) _finish();
+  }
+
+  void _finish() {
+    if (!mounted || _finished) return;
     _finished = true;
     if (widget.onSignedIn != null) {
       widget.onSignedIn!();
@@ -47,14 +66,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
-    widget.viewModel.removeListener(_onChange);
-    widget.viewModel.dispose();
+    _auth.removeListener(_onAuth);
+    _vm.removeListener(_onChange);
+    _vm.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final vm = widget.viewModel;
+    final vm = _vm;
     final size = WindowSize.of(context);
     final scheme = Theme.of(context).colorScheme;
 

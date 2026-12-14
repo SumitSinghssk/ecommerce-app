@@ -13,6 +13,15 @@ abstract final class Routes {
   static const categoryPattern = '/category/:slug';
   static const productPattern = '/product/:slug';
   static const products = '/products';
+  static const flashSale = '/flash-sale';
+  static const compare = '/compare';
+  static const profile = '/profile';
+  static const returns = '/returns';
+  static const tickets = '/tickets';
+  static const referral = '/refer';
+  static const ticketPattern = '/tickets/:number';
+  static String ticket(String number) => '/tickets/${Uri.encodeComponent(number)}';
+  static String reviews(String slug) => '/product/${Uri.encodeComponent(slug)}/reviews';
 
   // Signed-in pages (redirect to sign-in first).
   static const login = '/login';
@@ -21,7 +30,7 @@ abstract final class Routes {
   static const addresses = '/addresses';
   static const orderPattern = '/orders/:number';
   static const orderSuccessPattern = '/order-success/:number';
-  static const protectedPaths = [checkout, orders, addresses];
+  static const protectedPaths = [checkout, orders, addresses, profile, returns, tickets, referral];
 
   static String order(String number) => '/orders/${Uri.encodeComponent(number)}';
   static String orderSuccess(String number) => '/order-success/${Uri.encodeComponent(number)}';

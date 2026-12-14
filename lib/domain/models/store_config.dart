@@ -9,6 +9,8 @@ class StoreConfig {
     required this.currencySymbol,
     required this.currencyCode,
     required this.currencyDecimals,
+    this.currencyRate = 1,
+    this.currencySwitchable = false,
     required this.facts,
     required this.theme,
     this.logoUrl,
@@ -22,6 +24,10 @@ class StoreConfig {
   final String currencySymbol;
   final String currencyCode;
   final int currencyDecimals;
+
+  /// Multiply base-currency amounts from the API by this to display them.
+  final double currencyRate;
+  final bool currencySwitchable;
   final StoreFacts facts;
   final BrandTheme theme;
   final List<String> phones;

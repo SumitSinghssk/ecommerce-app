@@ -1,6 +1,7 @@
 import '../../domain/models/account.dart';
 import '../../domain/models/checkout.dart';
 import '../../domain/models/order.dart';
+import '../../domain/models/support.dart';
 import 'json.dart';
 
 /// JSON to models for sign-in, account and checkout endpoints.
@@ -12,6 +13,8 @@ abstract final class AccountMappers {
         phone: asStringOrNull(c['phone']),
         emailVerified: asBool(c['email_verified']),
         phoneVerified: asBool(c['phone_verified']),
+        hasPassword: asBool(c['has_password']),
+        whatsappOffers: asBool(c['whatsapp_offers']),
       );
 
   static LoginMethods methods(Json j) => LoginMethods(
@@ -166,7 +169,32 @@ abstract final class AccountMappers {
         if (DateTime.tryParse(asString(o[e.key])) case final at?) OrderEvent(e.value, at.toLocal()),
     ]..sort((a, b) => a.at.compareTo(b.at));
 
+    final returns = asMap(j['returns']);
+    final returnable = asMap(returns['returnable']);
+    final eligibility = asMap(returns['eligibility']);
     return OrderDetail(
+      orderId: asInt(o['id']),
+      currency: asStringOrNull(o['currency']),
+      exchangeRate: asDouble(o['exchange_rate'], 1) <= 0 ? 1 : asDouble(o['exchange_rate'], 1),
+      canCancel: asBool(j['can_cancel']),
+      returns: returns.isEmpty
+          ? null
+          : ReturnOptions(
+              orderId: asInt(o['id']),
+              canRequest: asBool(returns['can_request']) && asBool(returns['any_returnable']),
+              reasons: asStringList(returns['reasons']),
+              items: [
+                for (final item in asMapList(o['items']))
+                  ReturnableItem(
+                    orderItemId: asInt(item['id']),
+                    name: asString(item['product_name']),
+                    variantName: asStringOrNull(item['variant_name']),
+                    maxQuantity: asInt(returnable['${item['id']}'], 0),
+                    eligible: asInt(returnable['${item['id']}'], 0) > 0,
+                    message: asStringOrNull(asMap(eligibility['${item['id']}'])['message']),
+                  ),
+              ],
+            ),
       summary: orderSummary({
         ...o,
         'items_count': lines.fold<int>(0, (s, l) => s + l.quantity),

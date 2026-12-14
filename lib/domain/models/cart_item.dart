@@ -15,6 +15,7 @@ class CartItem {
     this.variantName,
     this.imageUrl,
     this.regularPrice,
+    this.serverId,
   });
 
   final int productId;
@@ -26,6 +27,9 @@ class CartItem {
   final double unitPrice;
   final double? regularPrice;
   final int quantity;
+
+  /// Row id in the account cart on the server (signed-in shoppers).
+  final String? serverId;
 
   /// Same product in a different variant is a separate cart line.
   String get key => '$productId:${variantId ?? 0}';
@@ -42,6 +46,7 @@ class CartItem {
         unitPrice: unitPrice,
         regularPrice: regularPrice,
         quantity: quantity ?? this.quantity,
+        serverId: serverId,
       );
 
   Map<String, dynamic> toJson() => {
@@ -54,6 +59,7 @@ class CartItem {
         'unit_price': unitPrice,
         'regular_price': regularPrice,
         'quantity': quantity,
+        'server_id': serverId,
       };
 
   factory CartItem.fromJson(Map<String, dynamic> json) => CartItem(
@@ -66,6 +72,7 @@ class CartItem {
         unitPrice: (json['unit_price'] as num).toDouble(),
         regularPrice: (json['regular_price'] as num?)?.toDouble(),
         quantity: json['quantity'] as int,
+        serverId: json['server_id']?.toString(),
       );
 
   @override

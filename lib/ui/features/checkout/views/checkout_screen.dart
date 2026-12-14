@@ -24,21 +24,25 @@ class CheckoutScreen extends StatefulWidget {
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
+  /// The view model from the first build; later router rebuilds pass new
+  /// instances that must not replace the loaded one.
+  late final _vm = widget.viewModel;
+
   @override
   void initState() {
     super.initState();
-    widget.viewModel.start();
+    _vm.start();
   }
 
   @override
   void dispose() {
-    widget.viewModel.dispose();
+    _vm.dispose();
     super.dispose();
   }
 
   Future<void> _place() async {
     final launcher = context.read<PaymentLauncher>();
-    final outcome = await widget.viewModel.placeOrder(
+    final outcome = await _vm.placeOrder(
       collect: (start) => switch (start) {
         SdkPayment() => launcher.pay(context, start),
         HostedPayment() => launcher.hosted(context, start),
@@ -58,7 +62,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final vm = widget.viewModel;
+    final vm = _vm;
     final size = WindowSize.of(context);
     return ListenableBuilder(
       listenable: vm,

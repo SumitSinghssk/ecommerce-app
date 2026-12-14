@@ -8,6 +8,11 @@ import '../domain/models/catalog.dart';
 import '../ui/features/account/view_models/orders_view_model.dart';
 import '../ui/features/account/views/account_screen.dart';
 import '../ui/features/account/views/orders_screens.dart';
+import '../ui/features/account/views/support_screens.dart';
+import '../ui/features/flash_sale/flash_sale_screen.dart';
+import '../ui/features/product_detail/views/reviews_compare_screens.dart';
+import '../domain/models/product_detail.dart';
+import '../utils/result.dart';
 import '../ui/features/auth/view_models/login_view_model.dart';
 import '../ui/features/auth/views/login_screen.dart';
 import '../ui/features/checkout/view_models/checkout_view_model.dart';
@@ -108,6 +113,43 @@ GoRouter createRouter(AuthRepository auth) => GoRouter(
               recentlyViewed: context.read(),
             ),
           ),
+          routes: [
+            GoRoute(
+              path: 'reviews',
+              builder: (context, state) {
+                final extra = state.extra;
+                if (extra is ProductDetail) {
+                  return ReviewsScreen(productId: extra.id, title: extra.title, canReview: extra.reviewConfig.canReview);
+                }
+                // Opened from a link: look the product up first.
+                return FutureBuilder(
+                  future: context.read<StoreRepository>().product(state.pathParameters['slug']!),
+                  builder: (context, snap) => switch (snap.data) {
+                    Ok(:final value) => ReviewsScreen(productId: value.id, title: value.title, canReview: value.reviewConfig.canReview),
+                    Error() => const Scaffold(body: Center(child: Text('Product not found'))),
+                    null => const Scaffold(body: Center(child: CircularProgressIndicator())),
+                  },
+                );
+              },
+            ),
+          ],
+        ),
+        GoRoute(
+          parentNavigatorKey: _rootKey,
+          path: Routes.flashSale,
+          builder: (context, _) => FlashSaleScreen(viewModel: FlashSaleViewModel(shop: context.read())),
+        ),
+        GoRoute(parentNavigatorKey: _rootKey, path: Routes.compare, builder: (_, _) => const CompareScreen()),
+        GoRoute(parentNavigatorKey: _rootKey, path: Routes.profile, builder: (_, _) => const ProfileScreen()),
+        GoRoute(parentNavigatorKey: _rootKey, path: Routes.returns, builder: (_, _) => const ReturnsScreen()),
+        GoRoute(parentNavigatorKey: _rootKey, path: Routes.referral, builder: (_, _) => const ReferralScreen()),
+        GoRoute(
+          parentNavigatorKey: _rootKey,
+          path: Routes.tickets,
+          builder: (_, _) => const TicketsScreen(),
+          routes: [
+            GoRoute(path: ':number', builder: (_, state) => TicketScreen(number: state.pathParameters['number']!)),
+          ],
         ),
         GoRoute(
           parentNavigatorKey: _rootKey,

@@ -16,9 +16,13 @@ class DemoAccount {
   Map<String, dynamic>? _customer;
   String? _pendingPhone;
   var _nextId = 1;
+  final _wishlist = <int>[];
+  final _tickets = <Map<String, dynamic>>[];
+  final _returns = <Map<String, dynamic>>[];
 
   bool handles(String path) =>
-      const ['auth/', 'me', 'orders', 'addresses', 'checkout/'].any(path.startsWith);
+      const ['auth/', 'me', 'orders', 'addresses', 'checkout/', 'cart', 'wishlist', 'referral', 'returns', 'tickets', 'reviews']
+          .any(path.startsWith);
 
   Result<Map<String, dynamic>> handle(
     String method,
@@ -63,6 +67,122 @@ class DemoAccount {
         return _ok({'message': 'Signed out.'});
       case ('GET', ['me']):
         return _ok({'customer': _customer});
+      case ('PUT', ['me']):
+        if ('${body['name'] ?? ''}'.trim().isEmpty) return _invalid('name', 'The name field is required.');
+        _customer = {..._customer!, 'name': body['name'], if (body['whatsapp_offers'] != null) 'whatsapp_offers': body['whatsapp_offers']};
+        return _ok({'message': 'Profile updated.', 'customer': _customer});
+      case ('PUT', ['me', 'password']):
+        if ('${body['password']}'.length < 8) return _invalid('password', 'The password must be at least 8 characters.');
+        if (body['current_password'] == 'wrong') return _invalid('current_password', 'Your current password is not correct.');
+        return _ok({'message': 'Password updated.'});
+      case ('GET', ['referral']):
+        return _ok({
+          'enabled': true,
+          'headline': 'Give ₹100, get ₹100',
+          'friend_reward': 'Your friend gets ₹100 off their first order',
+          'your_reward': 'You get ₹100 off when they order',
+          'can_share': true,
+          'orders_needed': 1,
+          'code': 'ASHA100',
+          'link': 'https://example.com/r/ASHA100',
+          'share_message': 'Shop at Demo Store and get ₹100 off: https://example.com/r/ASHA100',
+          'summary': {'joined': 2, 'ordered': 1, 'rewarded': 1, 'coupons': [{'code': 'THANKS100', 'title': '₹100 off', 'used': false, 'expired': false}]},
+        });
+
+      // ---- Account cart and wishlist ----
+      case ('GET', ['cart']):
+        return _ok(_cartJson());
+      case ('POST', ['cart', 'merge']):
+        for (final item in (body['items'] as List? ?? const [])) {
+          _addToCart((item as Map).cast<String, dynamic>(), priceOf);
+        }
+        return _ok(_cartJson());
+      case ('POST', ['cart']):
+        _addToCart(body, priceOf);
+        return _ok(_cartJson());
+      case ('PUT', ['cart', final id]):
+        final row = _cart.where((c) => '${c['id']}' == id).firstOrNull;
+        if (row == null) return _fail('Not found.', 404);
+        row['quantity'] = body['qty'];
+        return _ok(_cartJson());
+      case ('DELETE', ['cart', final id]):
+        _cart.removeWhere((c) => '${c['id']}' == id);
+        return _ok(_cartJson());
+      case ('GET', ['wishlist']):
+        return _ok({'product_ids': _wishlist});
+      case ('POST', ['wishlist', 'merge']):
+        for (final id in (body['product_ids'] as List? ?? const []).cast<int>()) {
+          if (!_wishlist.contains(id)) _wishlist.add(id);
+        }
+        return _ok({'product_ids': _wishlist});
+      case ('POST', ['wishlist', final id]):
+        if (!_wishlist.contains(int.parse(id))) _wishlist.insert(0, int.parse(id));
+        return _ok({'product_ids': _wishlist});
+      case ('DELETE', ['wishlist', final id]):
+        _wishlist.remove(int.parse(id));
+        return _ok({'product_ids': _wishlist});
+
+      // ---- Reviews, returns, tickets ----
+      case ('POST', ['reviews']):
+        if ('${body['comment'] ?? ''}'.trim().length < 10) return _invalid('comment', 'The comment field must be at least 10 characters.');
+        return _ok({'success': true, 'message': 'Thanks! Your review will appear once it has been approved.'});
+      case ('GET', ['returns']):
+        return _ok({'success': true, 'data': _returns});
+      case ('POST', ['returns']):
+        final order = _orders.where((o) => o['id'] == body['order_id']).firstOrNull;
+        if (order == null) return _fail('Order not found.', 404);
+        final rma = 'RMA${1000 + _returns.length}';
+        _returns.insert(0, {
+          'rma_number': rma,
+          'order_number': order['order_number'],
+          'status': 'requested',
+          'status_label': 'Requested',
+          'reason': body['reason'],
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+          'items': [
+            for (final i in (body['items'] as List))
+              {'product_name': (order['items'] as List).firstWhere((x) => x['id'] == i['order_item_id'])['product_name'], 'quantity': i['quantity']},
+          ],
+        });
+        return Result.ok({'success': true, 'message': 'Return requested. We will email you the next steps.', 'data': {'rma_number': rma}});
+      case ('GET', ['tickets']):
+        return _ok({'success': true, 'data': {'data': _tickets}});
+      case ('POST', ['tickets']):
+        if ('${body['subject'] ?? ''}'.trim().isEmpty) return _invalid('subject', 'The subject field is required.');
+        final t = {
+          'ticket_number': 'TCK-${1000 + _tickets.length}',
+          'subject': body['subject'],
+          'message': body['message'],
+          'priority': body['priority'],
+          'status': 'open',
+          'status_label': 'Open',
+          'replies_count': 0,
+          'updated_at_formatted': 'Just now',
+          'chats': <Map<String, dynamic>>[
+            {'message': body['message'], 'is_customer': true, 'sender_name': 'You', 'created_at': 'Just now', 'images': <Object>[]},
+          ],
+        };
+        _tickets.insert(0, t);
+        return Result.ok({'message': 'Ticket created.', 'data': t});
+      case ('GET', ['tickets', final number]):
+        final t = _tickets.where((t) => t['ticket_number'] == number).firstOrNull;
+        return t == null ? _fail('Not found.', 404) : _ok({'success': true, 'data': t});
+      case ('GET', ['tickets', final number, 'chats']):
+        final t = _tickets.where((t) => t['ticket_number'] == number).firstOrNull;
+        return t == null ? _fail('Not found.', 404) : _ok({'success': true, 'data': t['chats'], 'ticket_status': t['status']});
+      case ('POST', ['tickets', final number, 'reply']):
+        final t = _tickets.where((t) => t['ticket_number'] == number).firstOrNull;
+        if (t == null) return _fail('Not found.', 404);
+        (t['chats'] as List).add({'message': body['message'], 'is_customer': true, 'sender_name': 'You', 'created_at': 'Just now', 'images': <Object>[]});
+        (t['chats'] as List).add({'message': 'Thanks, our team will get back to you shortly.', 'is_customer': false, 'sender_name': 'Support', 'created_at': 'Just now', 'images': <Object>[]});
+        t['replies_count'] = (t['replies_count'] as int) + 2;
+        return _ok({'success': true, 'message': 'Reply sent successfully'});
+      case ('POST', ['tickets', final number, 'close']):
+        final t = _tickets.where((t) => t['ticket_number'] == number).firstOrNull;
+        if (t == null) return _fail('Not found.', 404);
+        t['status'] = 'closed';
+        t['status_label'] = 'Closed';
+        return _ok({'message': 'Ticket closed.', 'data': t});
 
       case ('GET', ['addresses']):
         return _ok({'success': true, 'data': _addresses});
@@ -101,6 +221,7 @@ class DemoAccount {
             continue;
           }
           _cart.add({
+            'id': 'c${_nextId++}',
             'product_id': m['product_id'],
             'variant_id': m['variant_id'],
             'title': p.title,
@@ -174,7 +295,9 @@ class DemoAccount {
           if (body['gift_wrap'] == true) {'label': 'Gift wrap', 'amount': 25.0},
         ];
         final discount = (_coupon?['discount_amount'] as num?)?.toDouble() ?? 0;
+        final orderId = 500 + _orders.length;
         _orders.insert(0, {
+          'id': orderId,
           'order_number': number,
           'status': 'pending',
           'payment_status': cod ? 'unpaid' : 'pending',
@@ -187,8 +310,9 @@ class DemoAccount {
           ...{for (final f in ['first_name', 'last_name', 'phone', 'address', 'city', 'state', 'postal_code', 'email']) f: body[f]},
           'created_at': DateTime.now().toUtc().toIso8601String(),
           'items': [
-            for (final i in _cart)
+            for (final (n, i) in _cart.indexed)
               {
+                'id': orderId * 10 + n,
                 'product_name': i['title'],
                 'quantity': i['quantity'],
                 'unit_price': i['unit_price'],
@@ -218,7 +342,32 @@ class DemoAccount {
         });
       case ('GET', ['orders', final number]):
         final o = _orders.where((o) => o['order_number'] == number).firstOrNull;
-        return o == null ? _fail('Not found.', 404) : _ok({'order': o, 'can_cancel': true});
+        if (o == null) return _fail('Not found.', 404);
+        final delivered = o['status'] == 'delivered';
+        return _ok({
+          'order': o,
+          'can_cancel': o['status'] == 'pending' && o['payment_status'] != 'pending',
+          'returns': {
+            'reasons': ['Damaged or defective item', 'Wrong item received', 'Size or fit issue', 'No longer needed', 'Other'],
+            'returnable': {for (final i in o['items'] as List) '${i['id']}': delivered ? i['quantity'] : 0},
+            'eligibility': {for (final i in o['items'] as List) '${i['id']}': {'message': delivered ? null : 'Returns open once the order is delivered.'}},
+            'any_returnable': delivered,
+            'can_request': true,
+          },
+        });
+      case ('POST', ['orders', final number, 'cancel']):
+        final o = _orders.where((o) => o['order_number'] == number).firstOrNull;
+        if (o == null) return _fail('Not found.', 404);
+        if (o['status'] != 'pending') return _fail('This order can no longer be cancelled.', 422);
+        o['status'] = 'cancelled';
+        o['cancelled_at'] = DateTime.now().toUtc().toIso8601String();
+        return _ok({'success': true, 'message': 'Order cancelled successfully.'});
+      case ('POST', ['orders', final number, 'deliver']):
+        // Demo-only helper used by tests to make an order returnable.
+        final o = _orders.where((o) => o['order_number'] == number).firstOrNull;
+        o?['status'] = 'delivered';
+        o?['delivered_at'] = DateTime.now().toUtc().toIso8601String();
+        return _ok({'ok': true});
       case ('POST', ['orders', final number, 'payment']):
         final o = _orders.where((o) => o['order_number'] == number).firstOrNull;
         if (o == null) return _fail('Not found.', 404);
@@ -231,6 +380,28 @@ class DemoAccount {
         return _ok({'paid': true, 'payment_status': 'paid', 'order_number': number});
     }
     return _fail('Not found.', 404);
+  }
+
+  void _addToCart(Map<String, dynamic> m, DemoPrice priceOf) {
+    final p = priceOf(m['product_id'] as int);
+    if (p == null) return;
+    final existing = _cart.where((c) => c['product_id'] == m['product_id'] && c['variant_id'] == m['variant_id']).firstOrNull;
+    final qty = (m['qty'] as int?) ?? 1;
+    if (existing != null) {
+      existing['quantity'] = ((existing['quantity'] as int) + qty).clamp(1, 10);
+      return;
+    }
+    _cart.add({
+      'id': 'c${_nextId++}',
+      'product_id': m['product_id'],
+      'variant_id': m['variant_id'],
+      'title': p.title,
+      'slug': p.slug,
+      'image': p.image,
+      'quantity': qty,
+      'unit_price': p.price,
+      'list_price': p.regular ?? p.price,
+    });
   }
 
   double get _subtotal => _cart.fold(0, (s, i) => s + (i['unit_price'] as double) * (i['quantity'] as int));

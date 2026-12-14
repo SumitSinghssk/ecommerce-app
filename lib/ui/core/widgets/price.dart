@@ -4,15 +4,23 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/store_config.dart';
 
-/// Formats amounts in the store's currency (from the admin settings).
+/// Formats a base-currency amount from the API in the shopper's currency
+/// (converted with the rate from the store config).
 String formatMoney(BuildContext context, double amount) {
   final config = context.read<StoreConfig>();
+  amount = amount * config.currencyRate;
   final whole = amount == amount.roundToDouble();
   return NumberFormat.currency(
     locale: config.currencyCode == 'INR' ? 'en_IN' : 'en',
     symbol: config.currencySymbol,
     decimalDigits: whole ? 0 : config.currencyDecimals,
   ).format(amount);
+}
+
+/// Formats an order amount in the currency the order was placed in.
+String formatOrderMoney(double amount, {String? currency, double rate = 1}) {
+  final code = (currency == null || currency.isEmpty) ? 'INR' : currency;
+  return NumberFormat.simpleCurrency(name: code, locale: code == 'INR' ? 'en_IN' : 'en').format(amount * rate);
 }
 
 class PriceLine extends StatelessWidget {

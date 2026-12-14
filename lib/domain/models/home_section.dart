@@ -260,6 +260,13 @@ class BrandLogosSection extends HomeSection {
   final List<BrandLogo> brands;
 }
 
+/// Products in the live flash sale, with a countdown.
+class FlashSaleSection extends HomeSection {
+  const FlashSaleSection({required super.id, super.title, super.subtitle, required this.products, this.endsIn});
+  final List<ProductSummary> products;
+  final Duration? endsIn;
+}
+
 /// Filled on the device from the shopper's own browsing history.
 class RecentlyViewedSection extends HomeSection {
   const RecentlyViewedSection({required super.id, super.title, super.subtitle, this.limit = 8});

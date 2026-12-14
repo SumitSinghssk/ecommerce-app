@@ -13,6 +13,7 @@ import '../../../../routing/routes.dart';
 import '../../../core/layout/breakpoints.dart';
 import '../../../core/theme.dart';
 import '../../../core/widgets/app_image.dart';
+import '../../../core/widgets/countdown.dart';
 import '../../../core/widgets/price.dart';
 import '../../../core/widgets/product_card.dart';
 import '../../../core/widgets/states.dart';
@@ -36,6 +37,7 @@ class HomeSectionView extends StatelessWidget {
         TrustStripSection s => _TrustStrip(section: s),
         BlogPostsSection s => _BlogPosts(section: s),
         BrandLogosSection s => _BrandLogos(section: s),
+        FlashSaleSection s => _FlashSale(section: s),
         RecentlyViewedSection s => _Titled(
             title: s.title ?? 'Recently viewed',
             subtitle: s.subtitle,
@@ -401,6 +403,44 @@ class ProductCarousel extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+// ---- Flash sale ------------------------------------------------------------
+
+class _FlashSale extends StatelessWidget {
+  const _FlashSale({required this.section});
+  final FlashSaleSection section;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(section.title ?? 'Flash sale', style: text.titleLarge),
+                  if (section.endsIn != null) Countdown(remaining: section.endsIn!, compact: true),
+                ],
+              ),
+            ),
+            TextButton(onPressed: () => context.push(Routes.flashSale), child: const Text('View all')),
+          ],
+        ),
+        if (section.subtitle != null)
+          Text(section.subtitle!, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        const SizedBox(height: 12),
+        ProductCarousel(products: section.products),
+      ],
     );
   }
 }

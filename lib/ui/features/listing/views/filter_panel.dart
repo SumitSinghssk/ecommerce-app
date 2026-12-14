@@ -73,6 +73,14 @@ class FilterPanel extends StatelessWidget {
             (v, on) => onChanged(query.copyWith(rating: () => on ? v.value : null)),
           ),
         ],
+        for (final group in facets.variants) ...[
+          heading(group.label),
+          chips(
+            group.values,
+            (v) => query.variants[group.key]?.contains(v.value) ?? false,
+            (v, on) => onChanged(query.copyWith(variants: ListingQuery.toggle(query.variants, group.key, v.value, on))),
+          ),
+        ],
         if (facets.brands.isNotEmpty) ...[
           heading('Brand'),
           chips(
@@ -81,6 +89,14 @@ class FilterPanel extends StatelessWidget {
             (v, on) => onChanged(query.copyWith(
               brands: on ? {...query.brands, v.value} : ({...query.brands}..remove(v.value)),
             )),
+          ),
+        ],
+        for (final group in facets.specs) ...[
+          heading(group.label),
+          chips(
+            group.values,
+            (v) => query.specs[group.key]?.contains(v.value) ?? false,
+            (v, on) => onChanged(query.copyWith(specs: ListingQuery.toggle(query.specs, group.key, v.value, on))),
           ),
         ],
         if (facets.tags.isNotEmpty) ...[

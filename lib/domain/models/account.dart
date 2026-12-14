@@ -9,6 +9,8 @@ class Customer {
     this.phone,
     this.emailVerified = false,
     this.phoneVerified = false,
+    this.hasPassword = false,
+    this.whatsappOffers = false,
   });
 
   final int id;
@@ -17,6 +19,8 @@ class Customer {
   final String? phone;
   final bool emailVerified;
   final bool phoneVerified;
+  final bool hasPassword;
+  final bool whatsappOffers;
 
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
 }

@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import 'config/dependencies.dart';
 import 'data/repositories/auth_repository.dart';
+import 'data/repositories/cart_repository.dart';
+import 'data/repositories/saved_products_repository.dart';
 import 'data/repositories/store_repository.dart';
 import 'data/services/api_client.dart';
 import 'data/services/local_store.dart';
@@ -55,6 +57,10 @@ class _EcommerceAppState extends State<EcommerceApp> {
   late final StoreRepository _store = StoreRepository(api: widget.api);
   late final AuthRepository _auth = AuthRepository(api: widget.api, credentials: widget.credentials, tokens: widget.tokens);
   late final GoRouter _router = createRouter(_auth);
+  late final CartRepository _cart = CartRepository(store: widget.local, api: widget.api);
+  late final WishlistRepository _wishlist = WishlistRepository(store: widget.local, api: widget.api);
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  bool _signedIn = false;
   StoreConfig? _config;
 
   @override
@@ -64,15 +70,42 @@ class _EcommerceAppState extends State<EcommerceApp> {
   }
 
   Future<void> _start() async {
+    _cart.onError = (message) => _messenger.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+    _auth.addListener(_onAuthChanged);
+    _store.configListenable.addListener(_onConfigChanged);
+
     final restoring = _auth.restore();
     final config = await _store.loadConfig();
     await restoring;
     if (!mounted) return;
     setState(() => _config = config is Ok<StoreConfig> ? config.value : StoreConfig.fallback);
+    _onAuthChanged();
+  }
+
+  /// Signed in: the cart and wishlist become the website account's.
+  void _onAuthChanged() {
+    if (_auth.isSignedIn == _signedIn) return;
+    _signedIn = _auth.isSignedIn;
+    if (_signedIn) {
+      _cart.connectAccount();
+      _wishlist.connectAccount();
+    } else {
+      _cart.disconnectAccount();
+      _wishlist.disconnectAccount();
+    }
+  }
+
+  void _onConfigChanged() {
+    final config = _store.configListenable.value;
+    if (config != null && mounted && _config != null) setState(() => _config = config);
   }
 
   @override
   void dispose() {
+    _auth.removeListener(_onAuthChanged);
+    _store.configListenable.removeListener(_onConfigChanged);
     _router.dispose();
     _auth.dispose();
     super.dispose();
@@ -92,13 +125,22 @@ class _EcommerceAppState extends State<EcommerceApp> {
     return MultiProvider(
       providers: [
         Provider.value(value: config),
-        ...providers(api: widget.api, store: _store, auth: _auth, local: widget.local, payments: widget.payments),
+        ...providers(
+          api: widget.api,
+          store: _store,
+          auth: _auth,
+          local: widget.local,
+          payments: widget.payments,
+          cart: _cart,
+          wishlist: _wishlist,
+        ),
       ],
       child: MaterialApp.router(
         title: config.siteName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(config.theme),
         routerConfig: _router,
+        scaffoldMessengerKey: _messenger,
       ),
     );
   }

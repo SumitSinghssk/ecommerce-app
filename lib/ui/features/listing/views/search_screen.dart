@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../data/repositories/store_repository.dart';
 import '../../../../domain/models/catalog.dart';
+import '../../../../domain/models/product.dart';
 import '../../../../routing/routes.dart';
 import '../../../../utils/result.dart';
 import '../../../core/layout/breakpoints.dart';
@@ -28,32 +29,60 @@ class _SearchScreenState extends State<SearchScreen> {
   final _focus = FocusNode();
   Timer? _debounce;
   ListingViewModel? _results;
-  List<CategoryNode> _suggestions = const [];
+  List<CategoryNode> _categories = const [];
+
+  /// Quick suggestions while typing; null when there is no query yet.
+  List<ProductSummary>? _suggestions;
+  bool _suggesting = false;
+  int _request = 0;
 
   @override
   void initState() {
     super.initState();
     widget.store.categories().then((r) {
       if (!mounted) return;
-      if (r case Ok(:final value)) setState(() => _suggestions = value);
+      if (r case Ok(:final value)) setState(() => _categories = value);
     });
   }
 
   void _onChanged(String text) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), () => _search(text));
-    setState(() {}); // Update the clear button.
-  }
-
-  void _search(String text) {
+    // Typing again leaves the full results and goes back to suggestions.
+    if (_results != null) {
+      _results!.dispose();
+      _results = null;
+    }
     final q = text.trim();
     if (q.length < 2) {
-      if (_results != null) {
-        _results!.dispose();
-        setState(() => _results = null);
-      }
+      setState(() {
+        _suggestions = null;
+        _suggesting = false;
+      });
       return;
     }
+    setState(() => _suggesting = true);
+    _debounce = Timer(const Duration(milliseconds: 250), () => _suggest(q));
+  }
+
+  Future<void> _suggest(String q) async {
+    final request = ++_request;
+    final result = await widget.store.suggest(q);
+    if (!mounted || request != _request || _results != null) return;
+    setState(() {
+      _suggesting = false;
+      _suggestions = switch (result) {
+        Ok(:final value) => value,
+        Error() => const [],
+      };
+    });
+  }
+
+  /// Full results with filters and sort.
+  void _search([String? text]) {
+    _debounce?.cancel();
+    final q = (text ?? _controller.text).trim();
+    if (q.isEmpty) return;
+    _focus.unfocus();
     if (_results != null) {
       _results!.apply(_results!.query.copyWith(search: q));
     } else {
@@ -73,6 +102,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final results = _results;
+    final suggestions = _suggestions;
     return Scaffold(
       appBar: AppBar(
         titleSpacing: WindowSize.of(context).gutter,
@@ -81,13 +111,9 @@ class _SearchScreenState extends State<SearchScreen> {
           child: TextField(
             controller: _controller,
             focusNode: _focus,
-            autofocus: false,
             textInputAction: TextInputAction.search,
             onChanged: _onChanged,
-            onSubmitted: (t) {
-              _debounce?.cancel();
-              _search(t);
-            },
+            onSubmitted: _search,
             decoration: InputDecoration(
               hintText: 'Search products, brands…',
               prefixIcon: const Icon(Icons.search),
@@ -106,16 +132,62 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
         ),
+        bottom: _suggesting ? const PreferredSize(preferredSize: Size.fromHeight(2), child: LinearProgressIndicator(minHeight: 2)) : null,
       ),
-      body: results == null
-          ? _Suggestions(categories: _suggestions)
-          : MaxWidth(
+      body: results != null
+          ? MaxWidth(
               maxWidth: 1600,
-              child: ListingView(
-                viewModel: results,
-                emptyMessage: 'Check the spelling or try a more general word.',
+              child: ListingView(viewModel: results, emptyMessage: 'Check the spelling or try a more general word.'),
+            )
+          : suggestions != null
+              ? _SuggestionList(
+                  query: _controller.text.trim(),
+                  products: suggestions,
+                  onSeeAll: _search,
+                )
+              : _Suggestions(categories: _categories),
+    );
+  }
+}
+
+class _SuggestionList extends StatelessWidget {
+  const _SuggestionList({required this.query, required this.products, required this.onSeeAll});
+
+  final String query;
+  final List<ProductSummary> products;
+  final VoidCallback onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return MaxWidth(
+      maxWidth: 760,
+      child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.search),
+            title: Text('See all results for “$query”'),
+            trailing: const Icon(Icons.north_west, size: 18),
+            onTap: onSeeAll,
+          ),
+          const Divider(),
+          if (products.isEmpty)
+            const Padding(padding: EdgeInsets.all(24), child: Text('No matching products. Try another word.'))
+          else
+            for (final p in products)
+              ListTile(
+                onTap: () => context.push(Routes.product(p.slug)),
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox.square(dimension: 48, child: AppImage(p.image?.url)),
+                ),
+                title: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text([?p.brand, ?p.category].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: Text(p.priceFormatted, style: text.titleSmall),
               ),
-            ),
+        ],
+      ),
     );
   }
 }

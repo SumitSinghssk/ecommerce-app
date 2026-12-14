@@ -13,6 +13,7 @@ import '../../../core/widgets/product_card.dart';
 import '../../../core/widgets/states.dart';
 import '../../home/views/home_sections.dart' show ProductCarousel;
 import '../view_models/product_detail_view_model.dart';
+import 'product_extras.dart';
 import 'product_gallery.dart';
 
 class ProductDetailScreen extends StatefulWidget {
@@ -25,10 +26,14 @@ class ProductDetailScreen extends StatefulWidget {
 }
 
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
+  /// The view model from the first build; later router rebuilds pass new
+  /// instances that must not replace the loaded one.
+  late final _vm = widget.viewModel;
+
   @override
   void initState() {
     super.initState();
-    widget.viewModel.load();
+    _vm.load();
   }
 
   ScaffoldMessengerState? _messenger;
@@ -43,12 +48,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   void dispose() {
     // Don't leave "Added to cart" floating over the next screen's buttons.
     _messenger?.hideCurrentSnackBar();
-    widget.viewModel.dispose();
+    _vm.dispose();
     super.dispose();
   }
 
   void _addToCart({bool buyNow = false}) {
-    final outcome = widget.viewModel.addToCart();
+    final outcome = _vm.addToCart();
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     final router = GoRouter.of(context);
     switch (outcome) {
@@ -70,7 +75,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final vm = widget.viewModel;
+    final vm = _vm;
     final size = WindowSize.of(context);
     final cartCount = context.select<CartRepository, int>((c) => c.count);
 
@@ -82,6 +87,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           appBar: AppBar(
             title: Text(p == null || size.isCompact ? '' : p.title, overflow: TextOverflow.ellipsis),
             actions: [
+              if (p?.video != null) VideoButton(video: p!.video!),
+              if (p != null) CompareButton(productId: p.id),
               if (p != null) WishlistButton(productId: p.id),
               IconButton(
                 tooltip: 'Cart',
@@ -130,7 +137,7 @@ class _PhoneLayout extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: _PurchasePanel(vm: vm, product: product, showButtons: false),
         ),
-        _Details(product: product),
+        _Details(product: product, vm: vm),
       ],
     );
   }
@@ -167,7 +174,7 @@ class _TabletLayout extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            _Details(product: product, padded: false),
+            _Details(product: product, vm: vm, padded: false),
           ],
         ),
       ),
@@ -195,6 +202,7 @@ class _PurchasePanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (product.flash != null) FlashOfferBanner(offer: product.flash!),
         if (product.breadcrumb.isNotEmpty || product.brand != null)
           Wrap(
             spacing: 6,
@@ -252,8 +260,14 @@ class _PurchasePanel extends StatelessWidget {
           const SizedBox(height: 20),
           _VariantPicker(vm: vm, variant: variant),
         ],
+        if (product.sizeChart != null) Align(alignment: Alignment.centerLeft, child: SizeGuideButton(chart: product.sizeChart!)),
         const SizedBox(height: 16),
         _StockLine(vm: vm),
+        if (!vm.inStock && vm.selectionComplete)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: NotifyMeButton(productId: product.id, combinationId: vm.combination?.id),
+          ),
         if (showButtons) ...[
           const SizedBox(height: 16),
           Row(
@@ -280,6 +294,8 @@ class _PurchasePanel extends StatelessWidget {
         ],
         const SizedBox(height: 20),
         _Perks(facts: facts, returnsLabel: product.returnsLabel),
+        const SizedBox(height: 20),
+        PincodeCheck(productId: product.id, combinationId: vm.combination?.id),
       ],
     );
   }
@@ -471,9 +487,10 @@ class _BuyBar extends StatelessWidget {
 // ---- Description, specifications, reviews, related ------------------------
 
 class _Details extends StatelessWidget {
-  const _Details({required this.product, this.padded = true});
+  const _Details({required this.product, required this.vm, this.padded = true});
 
   final ProductDetail product;
+  final ProductDetailViewModel vm;
   final bool padded;
 
   @override
@@ -517,6 +534,25 @@ class _Details extends StatelessWidget {
               ],
             )
           else ...[?description, ?specs, ?reviews],
+          if (product.boughtTogether.isNotEmpty) ...[
+            const SizedBox(height: 28),
+            BoughtTogether(
+              product: product,
+              mainPrice: vm.price,
+              mainVariantId: vm.combination?.id,
+              mainImage: vm.images.firstOrNull?.url,
+            ),
+          ],
+          if (product.bundles.isNotEmpty) ...[
+            const SizedBox(height: 28),
+            SectionHeader(title: 'Bundle and save'),
+            const SizedBox(height: 12),
+            for (final b in product.bundles) Padding(padding: const EdgeInsets.only(bottom: 10), child: BundleCard(bundle: b)),
+          ],
+          if (product.reviewConfig.enabled) ...[
+            const SizedBox(height: 28),
+            ReviewsPreview(product: product),
+          ],
           if (product.related.isNotEmpty) ...[
             const SizedBox(height: 28),
             SectionHeader(title: 'You may also like'),

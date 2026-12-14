@@ -11,9 +11,20 @@ class HomeViewModel extends ChangeNotifier {
     required StoreRepository store,
     required RecentlyViewedRepository recentlyViewed,
   })  : _store = store,
-        _recent = recentlyViewed {
+        _recent = recentlyViewed;
+
+  bool _attached = false;
+
+  /// Listens for changes only once the screen uses this view model, so
+  /// spare instances created by router rebuilds don't stay registered.
+  void _attach() {
+    if (_attached) return;
+    _attached = true;
     _recent.addListener(_loadRecent);
+    _store.version.addListener(_reload);
   }
+
+  void _reload() => load(refresh: true);
 
   final StoreRepository _store;
   final RecentlyViewedRepository _recent;
@@ -31,6 +42,7 @@ class HomeViewModel extends ChangeNotifier {
   String? get error => _error;
 
   Future<void> load({bool refresh = false}) async {
+    _attach();
     _loading = true;
     _error = null;
     notifyListeners();
@@ -64,7 +76,10 @@ class HomeViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
-    _recent.removeListener(_loadRecent);
+    if (_attached) {
+      _recent.removeListener(_loadRecent);
+      _store.version.removeListener(_reload);
+    }
     super.dispose();
   }
 }

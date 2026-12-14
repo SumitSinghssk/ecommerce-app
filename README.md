@@ -100,8 +100,24 @@ Demo mode: any email with a 6+ character password signs in, every OTP is `123456
 - iOS: URL scheme `ecommerceapp` and UPI/wallet `LSApplicationQueriesSchemes` in `Info.plist`.
   On the Mac, set `platform :ios, '13.0'` in `ios/Podfile` (Stripe needs iOS 13), then run `pod install`.
 
+## More features (same rules as the website)
+
+| Feature | Where in the app | Backend |
+|---|---|---|
+| Size/colour and specification filters | Listing filter panel | `variants[...]`, `spec[...]` like the website |
+| Search suggestions while typing | Search tab | `GET search/suggest` |
+| Cart and wishlist in the account | Everywhere (synced after sign-in, merged from guest) | `cart`, `cart/merge`, `wishlist`, `wishlist/merge` |
+| Product page: size guide, video, PIN code check, bought together, bundles, reviews (read and write), back-in-stock alert, flash sale countdown, compare | Product page | `products/{slug}`, `delivery-check`, `reviews`, `stock-alerts` |
+| Flash sale page and home section | Home, `/flash-sale` | `flash-sale` |
+| Compare up to 4 products | Product page, Account → Compare | `compare?ids=` |
+| Currency switcher | Account → Currency (when the admin enables more than one) | `currencies`, `currency` |
+| Profile, password, WhatsApp offers | Account → Profile | `PUT me`, `PUT me/password` |
+| Cancel order, return items | Order detail | `orders/{n}/cancel`, `returns` |
+| Support tickets with chat | Account → Help & support | `tickets…` |
+| Refer & earn | Account → Refer & earn | `referral` |
+
 ## Not built yet
 
-Google sign-in in the app (the server endpoint `POST /api/v1/auth/google` is ready; the app needs the
-`google_sign_in` package plus OAuth client ids for Android and iOS), syncing the wishlist with the server,
-returns, support tickets, flash sale, compare, blog and CMS pages, and push notifications.
+Google sign-in in the app (server endpoint ready; needs OAuth client ids), photos on reviews and
+ticket replies, exchanges (returns only for now), changing email/phone and deleting the account
+from the app (available on the website), blog/FAQ/CMS pages (open in the browser), push notifications.

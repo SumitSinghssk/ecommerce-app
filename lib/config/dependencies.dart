@@ -6,6 +6,7 @@ import '../data/repositories/auth_repository.dart';
 import '../data/repositories/cart_repository.dart';
 import '../data/repositories/checkout_repository.dart';
 import '../data/repositories/saved_products_repository.dart';
+import '../data/repositories/shop_repository.dart';
 import '../data/repositories/store_repository.dart';
 import '../data/services/api_client.dart';
 import '../data/services/demo_api_client.dart';
@@ -31,14 +32,18 @@ List<SingleChildWidget> providers({
   required AuthRepository auth,
   required LocalStore local,
   required PaymentLauncher payments,
+  required CartRepository cart,
+  required WishlistRepository wishlist,
 }) =>
     [
       Provider.value(value: store),
       ChangeNotifierProvider.value(value: auth),
       Provider(create: (_) => AccountRepository(api: api)),
       Provider(create: (_) => CheckoutRepository(api: api)),
+      Provider(create: (_) => ShopRepository(api: api)),
       Provider<PaymentLauncher>.value(value: payments),
-      ChangeNotifierProvider(create: (_) => CartRepository(store: local)),
-      ChangeNotifierProvider(create: (_) => WishlistRepository(store: local)),
+      ChangeNotifierProvider.value(value: cart),
+      ChangeNotifierProvider.value(value: wishlist),
       ChangeNotifierProvider(create: (_) => RecentlyViewedRepository(store: local)),
+      ChangeNotifierProvider(create: (_) => CompareRepository(store: local)),
     ];

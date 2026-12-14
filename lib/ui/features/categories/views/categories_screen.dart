@@ -20,21 +20,25 @@ class CategoriesScreen extends StatefulWidget {
 }
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
+  /// The view model from the first build; later router rebuilds pass new
+  /// instances that must not replace the loaded one.
+  late final _vm = widget.viewModel;
+
   @override
   void initState() {
     super.initState();
-    widget.viewModel.load();
+    _vm.load();
   }
 
   @override
   void dispose() {
-    widget.viewModel.dispose();
+    _vm.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final vm = widget.viewModel;
+    final vm = _vm;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Categories'),

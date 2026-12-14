@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'extras.dart';
 import 'product.dart';
 
 @immutable
@@ -115,6 +116,12 @@ class ProductDetail {
     this.soldThisWeek = 0,
     this.isBestseller = false,
     this.url,
+    this.sizeChart,
+    this.video,
+    this.flash,
+    this.boughtTogether = const [],
+    this.bundles = const [],
+    this.reviewConfig = const ReviewConfig(),
   });
 
   final int id;
@@ -142,6 +149,12 @@ class ProductDetail {
   final int soldThisWeek;
   final bool isBestseller;
   final String? url;
+  final SizeChart? sizeChart;
+  final ProductVideo? video;
+  final FlashOffer? flash;
+  final List<TogetherItem> boughtTogether;
+  final List<Bundle> bundles;
+  final ReviewConfig reviewConfig;
 
   bool get hasVariants => variants.isNotEmpty;
 

@@ -5,6 +5,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../data/repositories/auth_repository.dart';
 import '../../../../data/repositories/saved_products_repository.dart';
+import '../../../../data/repositories/shop_repository.dart';
+import '../../../../data/repositories/store_repository.dart';
+import '../../../../domain/models/extras.dart';
+import '../../../../utils/result.dart';
 import '../../../../domain/models/store_config.dart';
 import '../../../../routing/routes.dart';
 import '../../../core/layout/breakpoints.dart';
@@ -18,6 +22,7 @@ class AccountScreen extends StatelessWidget {
     final config = context.watch<StoreConfig>();
     final wishlistCount = context.select<WishlistRepository, int>((w) => w.count);
     final signedIn = context.select<AuthRepository, bool>((a) => a.isSignedIn);
+    final compareCount = context.select<CompareRepository, int>((c) => c.count);
     Future<void> openSite(String path) async {
       if (config.siteUrl.isEmpty) return;
       await launchUrl(Uri.parse(config.siteUrl).resolve(path), mode: LaunchMode.externalApplication);
@@ -37,10 +42,34 @@ class AccountScreen extends StatelessWidget {
                 children: [
                   if (signedIn) ...[
                     ListTile(
+                      leading: const Icon(Icons.person_outline),
+                      title: const Text('Profile'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push(Routes.profile),
+                    ),
+                    ListTile(
                       leading: const Icon(Icons.receipt_long_outlined),
                       title: const Text('My orders'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push(Routes.orders),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.assignment_return_outlined),
+                      title: const Text('Returns'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push(Routes.returns),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.support_agent_outlined),
+                      title: const Text('Help & support tickets'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push(Routes.tickets),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.card_giftcard_outlined),
+                      title: const Text('Refer & earn'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push(Routes.referral),
                     ),
                     ListTile(
                       leading: const Icon(Icons.location_on_outlined),
@@ -58,6 +87,28 @@ class AccountScreen extends StatelessWidget {
                     ]),
                     onTap: () => context.push(Routes.wishlist),
                   ),
+                  ListTile(
+                    leading: const Icon(Icons.compare_arrows),
+                    title: const Text('Compare products'),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (compareCount > 0) Badge(label: Text('$compareCount')),
+                      const Icon(Icons.chevron_right),
+                    ]),
+                    onTap: () => context.push(Routes.compare),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.bolt_outlined),
+                    title: const Text('Flash sale'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push(Routes.flashSale),
+                  ),
+                  if (config.currencySwitchable)
+                    ListTile(
+                      leading: const Icon(Icons.currency_exchange),
+                      title: const Text('Currency'),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [Text(config.currencyCode), const Icon(Icons.chevron_right)]),
+                      onTap: () => _pickCurrency(context, config.currencyCode),
+                    ),
                   ListTile(
                     leading: const Icon(Icons.local_shipping_outlined),
                     title: const Text('Track an order'),
@@ -117,6 +168,36 @@ class AccountScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+Future<void> _pickCurrency(BuildContext context, String current) async {
+  final shop = context.read<ShopRepository>();
+  final store = context.read<StoreRepository>();
+  final list = await shop.currencies();
+  if (!context.mounted) return;
+  final options = switch (list) {
+    Ok(:final value) => value,
+    Error() => const <CurrencyOption>[],
+  };
+  final picked = await showModalBottomSheet<String>(
+    context: context,
+    builder: (sheet) => SafeArea(
+      child: RadioGroup<String>(
+        groupValue: current,
+        onChanged: (v) => Navigator.pop(sheet, v),
+        child: ListView(shrinkWrap: true, children: [
+          for (final c in options)
+            RadioListTile<String>(value: c.code, title: Text('${c.code} · ${c.name}'), secondary: Text(c.symbol)),
+        ]),
+      ),
+    ),
+  );
+  if (picked == null || picked == current) return;
+  final r = await shop.setCurrency(picked);
+  if (r is Ok) await store.refreshAll();
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r is Ok ? 'Prices now shown in $picked' : 'Could not change currency')));
   }
 }
 
