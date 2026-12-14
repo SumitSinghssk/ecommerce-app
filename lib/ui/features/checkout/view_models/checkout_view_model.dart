@@ -39,6 +39,7 @@ class CheckoutViewModel extends ChangeNotifier {
     required CheckoutRepository checkout,
     required AccountRepository account,
     required CartRepository cart,
+    this.isGuest = false,
   })  : _checkout = checkout,
         _account = account,
         _cart = cart;
@@ -46,6 +47,9 @@ class CheckoutViewModel extends ChangeNotifier {
   final CheckoutRepository _checkout;
   final AccountRepository _account;
   final CartRepository _cart;
+
+  /// Checking out without an account (allowed, like on the website).
+  final bool isGuest;
 
   CheckoutOptions? _options;
   CheckoutOptions? get options => _options;
@@ -157,7 +161,25 @@ class CheckoutViewModel extends ChangeNotifier {
   }
 
   /// Saves a new or edited address to the address book, then selects it.
+  /// Guests have no address book: the address is used for this order only.
   Future<String?> saveAddress(Address address) async {
+    if (isGuest) {
+      final local = Address(
+        id: address.id ?? -DateTime.now().millisecondsSinceEpoch,
+        label: address.label,
+        firstName: address.firstName,
+        lastName: address.lastName,
+        phone: address.phone,
+        address: address.address,
+        city: address.city,
+        state: address.state,
+        postalCode: address.postalCode,
+        country: address.country,
+      );
+      if (_options != null) _options = _copyOptions(savedAddresses: [...?_options?.savedAddresses.where((a) => a.id != local.id), local]);
+      selectAddress(local);
+      return null;
+    }
     final result = await _account.saveAddress(address);
     switch (result) {
       case Ok(:final value):

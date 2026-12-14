@@ -105,3 +105,41 @@ class OrderDetail {
   final String? statusReason;
   final String? invoiceUrl;
 }
+
+/// An order looked up with order number + phone (no sign-in).
+@immutable
+class TrackedOrder {
+  const TrackedOrder({
+    required this.orderNumber,
+    required this.status,
+    required this.statusLabel,
+    required this.total,
+    this.currency,
+    this.exchangeRate = 1,
+    this.paymentStatus,
+    this.destination,
+    this.courier,
+    this.trackingNumber,
+    this.trackingUrl,
+    this.timeline = const [],
+    this.events = const [],
+    this.lines = const [],
+  });
+
+  final String orderNumber;
+  final String status;
+  final String statusLabel;
+  final double total;
+  final String? currency;
+  final double exchangeRate;
+  final String? paymentStatus;
+  final String? destination;
+  final String? courier;
+  final String? trackingNumber;
+  final String? trackingUrl;
+  final List<OrderEvent> timeline;
+
+  /// Courier scan events: (status, location, time).
+  final List<({String status, String? location, String? time})> events;
+  final List<OrderLine> lines;
+}

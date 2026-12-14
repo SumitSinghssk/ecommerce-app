@@ -23,14 +23,50 @@ class ReturnableItem {
   final String? message;
 }
 
-/// What the shopper can return on a delivered order.
+/// A size the shopper can exchange an item for.
+@immutable
+class ExchangeSize {
+  const ExchangeSize({required this.combinationId, required this.label, this.selectable = true, this.note});
+  final int combinationId;
+  final String label;
+  final bool selectable;
+
+  /// 'Sold out', 'Different price'...
+  final String? note;
+}
+
+@immutable
+class ExchangeOption {
+  const ExchangeOption({required this.axis, required this.current, required this.sizes});
+
+  /// e.g. "Size".
+  final String axis;
+  final String current;
+  final List<ExchangeSize> sizes;
+  bool get anySelectable => sizes.any((s) => s.selectable);
+}
+
+/// What the shopper can return or exchange on a delivered order.
 @immutable
 class ReturnOptions {
-  const ReturnOptions({required this.orderId, required this.canRequest, this.reasons = const [], this.items = const []});
+  const ReturnOptions({
+    required this.orderId,
+    required this.canRequest,
+    this.reasons = const [],
+    this.items = const [],
+    this.exchangeReasons = const [],
+    this.exchangeOptions = const {},
+  });
   final int orderId;
   final bool canRequest;
   final List<String> reasons;
   final List<ReturnableItem> items;
+  final List<String> exchangeReasons;
+
+  /// Order item id to the sizes it can be exchanged for.
+  final Map<int, ExchangeOption> exchangeOptions;
+
+  bool get canExchange => exchangeOptions.values.any((o) => o.anySelectable);
 }
 
 @immutable
@@ -45,6 +81,8 @@ class ReturnRequestSummary {
     this.adminNote,
     this.refundAmount,
     this.createdAt,
+    this.isExchange = false,
+    this.steps = const [],
   });
 
   final String rmaNumber;
@@ -56,6 +94,30 @@ class ReturnRequestSummary {
   final String? adminNote;
   final double? refundAmount;
   final DateTime? createdAt;
+  final bool isExchange;
+
+  /// Exchange progress: (label, done).
+  final List<({String label, bool done})> steps;
+}
+
+// ---- Privacy -----------------------------------------------------------------
+
+@immutable
+class PrivacyInfo {
+  const PrivacyInfo({
+    this.canDelete = false,
+    this.canExport = false,
+    this.graceDays = 7,
+    this.scheduledFor,
+    this.blockers = const [],
+    this.confirmWithPassword = true,
+  });
+  final bool canDelete;
+  final bool canExport;
+  final int graceDays;
+  final String? scheduledFor;
+  final List<String> blockers;
+  final bool confirmWithPassword;
 }
 
 // ---- Support tickets ----------------------------------------------------

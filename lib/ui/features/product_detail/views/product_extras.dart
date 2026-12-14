@@ -15,6 +15,7 @@ import '../../../../routing/routes.dart';
 import '../../../../utils/result.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/countdown.dart';
+import '../../../core/widgets/photo_picker.dart';
 import '../../../core/widgets/price.dart';
 
 void _snack(BuildContext context, String message) => ScaffoldMessenger.of(context)
@@ -602,6 +603,7 @@ class _WriteReview extends StatefulWidget {
 class _WriteReviewState extends State<_WriteReview> {
   final _comment = TextEditingController();
   int _rating = 0;
+  List<String> _photos = const [];
   String? _error;
   bool _busy = false;
 
@@ -624,7 +626,7 @@ class _WriteReviewState extends State<_WriteReview> {
       _busy = true;
       _error = null;
     });
-    final r = await widget.shop.submitReview(productId: widget.productId, rating: _rating, comment: _comment.text);
+    final r = await widget.shop.submitReview(productId: widget.productId, rating: _rating, comment: _comment.text, photos: _photos);
     if (!mounted) return;
     switch (r) {
       case Ok(:final value):
@@ -667,6 +669,10 @@ class _WriteReviewState extends State<_WriteReview> {
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(labelText: 'What did you like or dislike?'),
           ),
+          Text('Add photos (optional)', style: text.labelLarge),
+          const SizedBox(height: 6),
+          PhotoPicker(photos: _photos, onChanged: (p) => setState(() => _photos = p)),
+          const SizedBox(height: 8),
           if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           const SizedBox(height: 12),
           FilledButton(

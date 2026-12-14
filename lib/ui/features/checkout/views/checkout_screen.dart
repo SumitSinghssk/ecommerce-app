@@ -11,6 +11,7 @@ import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/price.dart';
 import '../../../core/widgets/states.dart';
 import '../../account/views/address_form_screen.dart';
+import '../../../core/push/push_service.dart';
 import '../payment_launcher.dart';
 import '../view_models/checkout_view_model.dart';
 
@@ -52,6 +53,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     if (!mounted) return;
     switch (outcome) {
       case OrderConfirmed(:final orderNumber):
+        if (_vm.isGuest) context.read<PushService>().register(orderNumber: orderNumber);
         context.go(Routes.orderSuccess(orderNumber));
       case PaymentIncomplete(:final message) || CheckoutFailed(:final message):
         ScaffoldMessenger.of(context)

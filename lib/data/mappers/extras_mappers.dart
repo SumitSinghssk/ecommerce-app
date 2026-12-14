@@ -77,6 +77,10 @@ abstract final class ExtrasMappers {
         adminNote: asStringOrNull(r['admin_note']),
         refundAmount: asDoubleOrNull(r['refund_amount']),
         createdAt: DateTime.tryParse(asString(r['created_at']))?.toLocal(),
+        isExchange: asString(r['type']) == 'exchange',
+        steps: [
+          for (final st in asMapList(asMap(r['exchange'])['steps'])) (label: asString(st['label']), done: asBool(st['done'])),
+        ],
       );
 
   static Ticket ticket(Json t) => Ticket(

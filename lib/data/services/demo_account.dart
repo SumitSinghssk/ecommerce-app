@@ -19,9 +19,11 @@ class DemoAccount {
   final _wishlist = <int>[];
   final _tickets = <Map<String, dynamic>>[];
   final _returns = <Map<String, dynamic>>[];
+  String? _pendingEmail;
+  String? _deletionScheduled;
 
   bool handles(String path) =>
-      const ['auth/', 'me', 'orders', 'addresses', 'checkout/', 'cart', 'wishlist', 'referral', 'returns', 'tickets', 'reviews']
+      const ['auth/', 'me', 'orders', 'addresses', 'checkout/', 'cart', 'wishlist', 'referral', 'returns', 'tickets', 'reviews', 'track-order', 'bulk-orders', 'push/']
           .any(path.startsWith);
 
   Result<Map<String, dynamic>> handle(
@@ -33,9 +35,13 @@ class DemoAccount {
   ) {
     final seg = path.split('/').where((s) => s.isNotEmpty).toList();
     final signedIn = credentials.token != null && _customer != null;
-    if (!seg.first.startsWith('auth') || path == 'auth/logout') {
-      if (!signedIn) return _fail('Please sign in again.', 401);
-    }
+    // Like the website: checkout, single orders, tracking, bulk orders and
+    // push work without an account.
+    final open = seg.first == 'auth' ||
+        seg.first == 'checkout' ||
+        (seg.first == 'orders' && seg.length > 1) ||
+        const ['track-order', 'bulk-orders', 'push'].contains(seg.first);
+    if ((!open || path == 'auth/logout') && !signedIn) return _fail('Please sign in again.', 401);
 
     switch ((method, seg)) {
       case ('GET', ['auth', 'methods']):
@@ -75,6 +81,73 @@ class DemoAccount {
         if ('${body['password']}'.length < 8) return _invalid('password', 'The password must be at least 8 characters.');
         if (body['current_password'] == 'wrong') return _invalid('current_password', 'Your current password is not correct.');
         return _ok({'message': 'Password updated.'});
+      case ('POST', ['me', 'email']):
+        if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch('${body['email']}')) return _invalid('email', 'Enter a valid email address.');
+        _pendingEmail = '${body['email']}';
+        return _ok({'message': 'We sent a 6-digit code to $_pendingEmail.', 'status': 'code_sent'});
+      case ('POST', ['me', 'email', 'verify']):
+        if (body['otp'] != otp || _pendingEmail == null) return _invalid('otp', 'That code is wrong or has expired.');
+        _customer = {..._customer!, 'email': _pendingEmail, 'email_verified': true};
+        return _ok({'message': 'Email verified.', 'customer': _customer});
+      case ('POST', ['me', 'phone']):
+        if ('${body['phone']}'.replaceAll(RegExp(r'\D'), '').length < 10) return _invalid('phone', 'Enter a valid mobile number.');
+        _pendingPhone = '${body['phone']}';
+        return _ok({'message': 'Enter the code we sent to your new number.', 'status': 'code_sent', 'length': 6});
+      case ('POST', ['me', 'phone', 'verify']):
+        if (body['otp'] != otp) return _invalid('otp', 'That code is not right. Check it and try again.');
+        _customer = {..._customer!, 'phone': _pendingPhone, 'phone_verified': true};
+        return _ok({'message': 'Phone number verified.', 'customer': _customer});
+      case ('GET', ['me', 'privacy']):
+        return _ok({
+          'can_delete': true,
+          'can_export': true,
+          'grace_days': 7,
+          'deletion_scheduled_for': _deletionScheduled,
+          'blockers': [
+            for (final o in _orders)
+              if (o['status'] == 'pending') 'Order ${o['order_number']} is still in progress.',
+          ],
+          'confirm_with': 'password',
+        });
+      case ('POST', ['me', 'delete']):
+        if ('${body['password'] ?? ''}'.length < 6) return _invalid('password', 'Your password is not correct.');
+        _deletionScheduled = '2026-12-21';
+        return _ok({'message': 'Your account will be deleted on 21 Dec 2026.'});
+      case ('POST', ['me', 'delete', 'cancel']):
+        _deletionScheduled = null;
+        return _ok({'message': 'Your account will not be deleted.'});
+      case ('POST', ['me', 'export']):
+        return _ok({'url': 'https://example.com/api/v1/export/1?signature=demo'});
+      case ('POST', ['track-order']):
+        final o = _orders.where((o) => o['order_number'] == body['order_id']).firstOrNull;
+        // Like the website: +91 98765 43210 matches 9876543210.
+        String digits(String v) {
+          final d = v.replaceAll(RegExp(r'\D'), '');
+          return d.length > 10 ? d.substring(d.length - 10) : d;
+        }
+        if (o == null || digits('${o['phone']}') != digits('${body['phone']}')) {
+          return _fail('Order not found. Please check your Order ID and phone number.', 404);
+        }
+        return _ok({
+          'success': true,
+          'data': {
+            ...o,
+            'status_label': '${o['status']}'[0].toUpperCase() + '${o['status']}'.substring(1),
+            'destination': '${o['city']}, ${o['state']}',
+            'items': [
+              for (final i in o['items'] as List)
+                {'name': i['product_name'], 'quantity': i['quantity'], 'unit_price': i['unit_price'], 'total_price': i['total_price'], 'image': i['product']['image']},
+            ],
+          },
+        });
+      case ('POST', ['bulk-orders']):
+        for (final f in ['name', 'email', 'phone', 'requirements']) {
+          if ('${body[f] ?? ''}'.trim().isEmpty) return _invalid(f, 'This field is required.');
+        }
+        return _ok({'message': 'Your bulk order request has been submitted successfully!'});
+      case ('GET', ['push', 'config']):
+        return _ok({'enabled': false, 'topics': ['orders', 'stock', 'price_drop', 'offers']});
+
       case ('GET', ['referral']):
         return _ok({
           'enabled': true,
@@ -132,8 +205,18 @@ class DemoAccount {
         final order = _orders.where((o) => o['id'] == body['order_id']).firstOrNull;
         if (order == null) return _fail('Order not found.', 404);
         final rma = 'RMA${1000 + _returns.length}';
+        final exchange = body['type'] == 'exchange';
         _returns.insert(0, {
           'rma_number': rma,
+          'type': exchange ? 'exchange' : 'return',
+          if (exchange)
+            'exchange': {
+              'steps': [
+                {'label': 'Requested', 'done': true},
+                {'label': 'Approved', 'done': false},
+                {'label': 'New size shipped', 'done': false},
+              ],
+            },
           'order_number': order['order_number'],
           'status': 'requested',
           'status_label': 'Requested',
@@ -144,7 +227,11 @@ class DemoAccount {
               {'product_name': (order['items'] as List).firstWhere((x) => x['id'] == i['order_item_id'])['product_name'], 'quantity': i['quantity']},
           ],
         });
-        return Result.ok({'success': true, 'message': 'Return requested. We will email you the next steps.', 'data': {'rma_number': rma}});
+        return Result.ok({
+          'success': true,
+          'message': exchange ? 'Exchange request submitted. Your new size is on hold for you.' : 'Return requested. We will email you the next steps.',
+          'data': {'rma_number': rma},
+        });
       case ('GET', ['tickets']):
         return _ok({'success': true, 'data': {'data': _tickets}});
       case ('POST', ['tickets']):
@@ -352,7 +439,21 @@ class DemoAccount {
             'returnable': {for (final i in o['items'] as List) '${i['id']}': delivered ? i['quantity'] : 0},
             'eligibility': {for (final i in o['items'] as List) '${i['id']}': {'message': delivered ? null : 'Returns open once the order is delivered.'}},
             'any_returnable': delivered,
-            'can_request': true,
+            'can_request': signedIn,
+            'exchange_reasons': ['Too small', 'Too big', 'Fit is not right', 'Other'],
+            'exchange_options': {
+              if (delivered)
+                for (final i in o['items'] as List)
+                  '${i['id']}': {
+                    'axis': 'Size',
+                    'current': 'M',
+                    'sizes': [
+                      {'combination_id': 9001, 'label': 'L', 'selectable': true, 'note': null},
+                      {'combination_id': 9002, 'label': 'XL', 'selectable': false, 'note': 'Sold out'},
+                    ],
+                    'any_selectable': true,
+                  },
+            },
           },
         });
       case ('POST', ['orders', final number, 'cancel']):

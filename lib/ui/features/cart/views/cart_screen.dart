@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../data/repositories/auth_repository.dart';
 import '../../../../data/repositories/cart_repository.dart';
 import '../../../../domain/models/cart_item.dart';
 import '../../../../domain/models/store_config.dart';
@@ -313,7 +314,31 @@ class _CheckoutButton extends StatelessWidget {
   // Signed-out shoppers are sent to sign-in first (router guard), then
   // brought straight back to checkout.
   Widget build(BuildContext context) => FilledButton(
-        onPressed: () => context.push(Routes.checkout),
+        onPressed: () async {
+          if (context.read<AuthRepository>().isSignedIn) {
+            context.push(Routes.checkout);
+            return;
+          }
+          final choice = await showModalBottomSheet<String>(
+            context: context,
+            builder: (sheet) => SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('How would you like to check out?', style: Theme.of(sheet).textTheme.titleLarge),
+                  const SizedBox(height: 6),
+                  const Text('Sign in to use saved addresses and track orders in your account.'),
+                  const SizedBox(height: 16),
+                  FilledButton(onPressed: () => Navigator.pop(sheet, 'signin'), child: const Text('Sign in')),
+                  const SizedBox(height: 8),
+                  OutlinedButton(onPressed: () => Navigator.pop(sheet, 'guest'), child: const Text('Continue as guest')),
+                ]),
+              ),
+            ),
+          );
+          if (!context.mounted || choice == null) return;
+          context.push(choice == 'guest' ? Routes.checkout : Routes.loginThen(Routes.checkout));
+        },
         child: const Text('Checkout'),
       );
 }

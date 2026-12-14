@@ -116,8 +116,37 @@ Demo mode: any email with a 6+ character password signs in, every OTP is `123456
 | Support tickets with chat | Account → Help & support | `tickets…` |
 | Refer & earn | Account → Refer & earn | `referral` |
 
+## Push notifications
+
+The website already sends push notifications with Firebase Cloud Messaging (Admin → Push). The app
+registers its device token with the same backend (`POST /api/v1/push/devices`), uses the same topics
+(orders, back in stock, price drops, offers) and gets the same notifications. Tapping one opens the
+order, ticket or product in the app. Shoppers choose topics in Account → Notifications.
+
+Setup (once):
+1. In the website's Firebase project, add an **Android app** (package `com.boffinbrains.ecommerce_app`)
+   and an **iOS app**; for iOS, upload your APNs key under Cloud Messaging.
+2. Build with the Firebase values (no `google-services.json` needed):
+   ```bash
+   flutter run --dart-define=API_BASE_URL=... \
+     --dart-define=FIREBASE_PROJECT_ID=... --dart-define=FIREBASE_SENDER_ID=... \
+     --dart-define=FIREBASE_API_KEY=... --dart-define=FIREBASE_ANDROID_APP_ID=... \
+     --dart-define=FIREBASE_IOS_APP_ID=... --dart-define=FIREBASE_IOS_BUNDLE_ID=...
+   ```
+3. On the server, run `php artisan migrate` (adds `push_subscriptions.platform`).
+   Without these values, push is simply hidden in the app.
+
+## Also included
+
+- Guest checkout (as on the website): Cart → Checkout → "Continue as guest". Guests can open
+  and pay for their own orders from the same phone, and get that order's notifications.
+- Track an order without signing in (order number + phone), and the bulk-order form.
+- Photos on reviews (up to 5) and on support tickets and replies.
+- Size exchanges from delivered orders (Refund or Exchange size), with exchange progress.
+- Change email or phone with a verification code, download my data, delete account (with the
+  website's waiting period and checks), cancel a scheduled deletion.
+
 ## Not built yet
 
-Google sign-in in the app (server endpoint ready; needs OAuth client ids), photos on reviews and
-ticket replies, exchanges (returns only for now), changing email/phone and deleting the account
-from the app (available on the website), blog/FAQ/CMS pages (open in the browser), push notifications.
+Google sign-in in the app (server endpoint ready; needs OAuth client ids), blog/FAQ/CMS pages
+(open in the browser).

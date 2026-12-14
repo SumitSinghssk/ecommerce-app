@@ -37,6 +37,18 @@ class DemoApiClient extends ApiClient {
     return _get(path, query ?? const {});
   }
 
+  /// Demo uploads: files are ignored, fields handled like a normal POST.
+  @override
+  Future<Result<Map<String, dynamic>>> upload(
+    String path, {
+    Map<String, String> fields = const {},
+    List<(String field, String filePath)> files = const [],
+  }) =>
+      send('POST', path, body: {
+        for (final e in fields.entries) e.key: int.tryParse(e.value) ?? e.value,
+        'photo_count': files.length,
+      });
+
   /// Demo prices for the checkout cart.
   ({String title, String slug, double price, double? regular, String image})? _priceOf(int productId) {
     final p = _products.where((p) => p.id == productId).firstOrNull;

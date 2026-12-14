@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -6,12 +8,14 @@ import 'config/dependencies.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/cart_repository.dart';
 import 'data/repositories/saved_products_repository.dart';
+import 'data/repositories/shop_repository.dart';
 import 'data/repositories/store_repository.dart';
 import 'data/services/api_client.dart';
 import 'data/services/local_store.dart';
 import 'data/services/token_store.dart';
 import 'domain/models/store_config.dart';
 import 'routing/router.dart';
+import 'ui/core/push/push_service.dart';
 import 'ui/core/theme.dart';
 import 'ui/features/checkout/demo_payment_launcher.dart';
 import 'ui/features/checkout/payment_launcher.dart';
@@ -59,6 +63,7 @@ class _EcommerceAppState extends State<EcommerceApp> {
   late final GoRouter _router = createRouter(_auth);
   late final CartRepository _cart = CartRepository(store: widget.local, api: widget.api);
   late final WishlistRepository _wishlist = WishlistRepository(store: widget.local, api: widget.api);
+  late final PushService _push = PushService(shop: ShopRepository(api: widget.api), local: widget.local);
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   bool _signedIn = false;
   StoreConfig? _config;
@@ -82,6 +87,11 @@ class _EcommerceAppState extends State<EcommerceApp> {
     if (!mounted) return;
     setState(() => _config = config is Ok<StoreConfig> ? config.value : StoreConfig.fallback);
     _onAuthChanged();
+
+    _push
+      ..siteUrl = _config!.siteUrl
+      ..openRoute = (route) => _router.push(route);
+    unawaited(_push.start());
   }
 
   /// Signed in: the cart and wishlist become the website account's.
@@ -95,6 +105,8 @@ class _EcommerceAppState extends State<EcommerceApp> {
       _cart.disconnectAccount();
       _wishlist.disconnectAccount();
     }
+    // Link (or unlink) this phone's notifications to the customer.
+    _push.register();
   }
 
   void _onConfigChanged() {
@@ -134,6 +146,7 @@ class _EcommerceAppState extends State<EcommerceApp> {
           cart: _cart,
           wishlist: _wishlist,
         ),
+        ChangeNotifierProvider.value(value: _push),
       ],
       child: MaterialApp.router(
         title: config.siteName,

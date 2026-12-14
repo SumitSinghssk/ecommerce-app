@@ -90,5 +90,10 @@
 		<string>bhim</string>
 		<string>credpay</string>
 	</array>
+	<!-- Photos on reviews and support tickets (image_picker). -->
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo to add to your review or support request.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose photos to add to your review or support request.</string>
 </dict>
 </plist>

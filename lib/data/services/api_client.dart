@@ -38,6 +38,14 @@ abstract class ApiClient {
   Future<Result<Map<String, dynamic>>> put(String path, Map<String, dynamic> body) => send('PUT', path, body: body);
 
   Future<Result<Map<String, dynamic>>> delete(String path) => send('DELETE', path);
+
+  /// Multipart POST with files, e.g. photos on reviews and ticket replies.
+  /// [files] are (form field, file path) pairs; use `images[]` for several.
+  Future<Result<Map<String, dynamic>>> upload(
+    String path, {
+    Map<String, String> fields = const {},
+    List<(String field, String filePath)> files = const [],
+  });
 }
 
 class HttpApiClient extends ApiClient {
@@ -87,6 +95,39 @@ class HttpApiClient extends ApiClient {
       return Result.error(ApiException('Could not reach the store: ${e.message}'));
     } on FormatException {
       return const Result.error(ApiException('Unexpected response from the store.'));
+    }
+  }
+
+  @override
+  Future<Result<Map<String, dynamic>>> upload(
+    String path, {
+    Map<String, String> fields = const {},
+    List<(String field, String filePath)> files = const [],
+  }) async {
+    final request = http.MultipartRequest('POST', _baseUri.resolve(path))
+      ..headers.addAll({
+        'Accept': 'application/json',
+        'X-Device-Id': credentials.deviceId,
+        if (credentials.token != null) 'Authorization': 'Bearer ${credentials.token}',
+      })
+      ..fields.addAll(fields);
+    try {
+      for (final (field, filePath) in files) {
+        request.files.add(await http.MultipartFile.fromPath(field, filePath));
+      }
+      final response = await http.Response.fromStream(await _client.send(request).timeout(const Duration(seconds: 90)));
+      final text = utf8.decode(response.bodyBytes);
+      final decoded = text.isEmpty ? <String, dynamic>{} : jsonDecode(text);
+      final json = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{'data': decoded};
+      if (response.statusCode >= 200 && response.statusCode < 300) return Result.ok(json);
+      if (response.statusCode == 401 && credentials.token != null) credentials.onUnauthorized?.call();
+      return Result.error(_error(response.statusCode, json));
+    } on SocketException {
+      return const Result.error(ApiException('No internet connection.'));
+    } on TimeoutException {
+      return const Result.error(ApiException('Upload took too long. Try fewer or smaller photos.'));
+    } on Exception catch (e) {
+      return Result.error(ApiException('Upload failed: $e'));
     }
   }
 

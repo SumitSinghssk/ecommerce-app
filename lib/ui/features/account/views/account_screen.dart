@@ -11,6 +11,7 @@ import '../../../../domain/models/extras.dart';
 import '../../../../utils/result.dart';
 import '../../../../domain/models/store_config.dart';
 import '../../../../routing/routes.dart';
+import 'more_screens.dart';
 import '../../../core/layout/breakpoints.dart';
 
 /// Account hub: sign-in state, orders, addresses, wishlist, help.
@@ -36,6 +37,8 @@ class AccountScreen extends StatelessWidget {
           padding: EdgeInsets.all(WindowSize.of(context).gutter),
           children: [
             _ProfileCard(config: config),
+            const SizedBox(height: 16),
+            const NotificationSettings(),
             const SizedBox(height: 16),
             Card(
               child: Column(
@@ -112,8 +115,14 @@ class AccountScreen extends StatelessWidget {
                   ListTile(
                     leading: const Icon(Icons.local_shipping_outlined),
                     title: const Text('Track an order'),
-                    trailing: const Icon(Icons.open_in_new, size: 18),
-                    onTap: () => openSite('track-order'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push(Routes.trackOrder),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.inventory_2_outlined),
+                    title: const Text('Bulk orders'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push(Routes.bulkOrder),
                   ),
                   ListTile(
                     leading: const Icon(Icons.help_outline),

@@ -30,7 +30,13 @@ abstract final class Routes {
   static const addresses = '/addresses';
   static const orderPattern = '/orders/:number';
   static const orderSuccessPattern = '/order-success/:number';
-  static const protectedPaths = [checkout, orders, addresses, profile, returns, tickets, referral];
+  static const trackOrder = '/track-order';
+  static const bulkOrder = '/bulk-order';
+
+  /// Need a signed-in customer. Checkout and single orders don't: guests can
+  /// buy and see their own orders, like on the website.
+  static bool isProtected(String path) =>
+      const [orders, addresses, profile, returns, tickets, referral].contains(path) || path.startsWith('$tickets/');
 
   static String order(String number) => '/orders/${Uri.encodeComponent(number)}';
   static String orderSuccess(String number) => '/order-success/${Uri.encodeComponent(number)}';

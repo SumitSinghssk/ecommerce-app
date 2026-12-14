@@ -141,6 +141,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Checkout'));
       await tester.pumpAndSettle();
+      // Signed out: choose between signing in and guest checkout.
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await tester.pumpAndSettle();
       expect(find.text('Sign in to place your order.'), findsOneWidget);
 
       // Email is the store's primary sign-in method in the demo.

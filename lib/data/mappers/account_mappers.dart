@@ -183,6 +183,22 @@ abstract final class AccountMappers {
               orderId: asInt(o['id']),
               canRequest: asBool(returns['can_request']) && asBool(returns['any_returnable']),
               reasons: asStringList(returns['reasons']),
+              exchangeReasons: asStringList(returns['exchange_reasons']),
+              exchangeOptions: {
+                for (final e in asMap(returns['exchange_options']).entries)
+                  asInt(e.key): ExchangeOption(
+                    axis: asString(asMap(e.value)['axis'], 'Size'),
+                    current: asString(asMap(e.value)['current']),
+                    sizes: asMapList(asMap(e.value)['sizes'])
+                        .map((z) => ExchangeSize(
+                              combinationId: asInt(z['combination_id']),
+                              label: asString(z['label']),
+                              selectable: asBool(z['selectable']),
+                              note: asStringOrNull(z['note']),
+                            ))
+                        .toList(),
+                  ),
+              },
               items: [
                 for (final item in asMapList(o['items']))
                   ReturnableItem(
@@ -220,4 +236,49 @@ abstract final class AccountMappers {
       invoiceUrl: asStringOrNull(o['invoice_url']),
     );
   }
+
+  static TrackedOrder trackedOrder(Json j) {
+    final o = asMap(j['data']);
+    final timeline = [
+      for (final e in _timeline.entries)
+        if (DateTime.tryParse(asString(o[e.key == 'created_at' ? 'created_at' : e.key])) case final at?) OrderEvent(e.value, at.toLocal()),
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    return TrackedOrder(
+      orderNumber: asString(o['order_number']),
+      status: asString(o['status'], 'pending'),
+      statusLabel: asString(o['status_label'], asString(o['status'])),
+      total: asDouble(o['total']),
+      currency: asStringOrNull(o['currency']),
+      exchangeRate: asDouble(o['exchange_rate'], 1) <= 0 ? 1 : asDouble(o['exchange_rate'], 1),
+      paymentStatus: asStringOrNull(o['payment_status']),
+      destination: asStringOrNull(o['destination']),
+      courier: asStringOrNull(o['shipping_courier']),
+      trackingNumber: asStringOrNull(o['tracking_number']),
+      trackingUrl: asStringOrNull(o['tracking_url']),
+      timeline: timeline,
+      events: [
+        for (final e in asMapList(o['shipment_events']))
+          (status: asString(e['status']), location: asStringOrNull(e['location']), time: asStringOrNull(e['time'])),
+      ],
+      lines: asMapList(o['items'])
+          .map((i) => OrderLine(
+                name: asString(i['name']),
+                variantName: asStringOrNull(i['variant']),
+                quantity: asInt(i['quantity'], 1),
+                unitPrice: asDouble(i['unit_price']),
+                totalPrice: asDouble(i['total_price']),
+                image: asStringOrNull(i['image']),
+              ))
+          .toList(),
+    );
+  }
+
+  static PrivacyInfo privacy(Json j) => PrivacyInfo(
+        canDelete: asBool(j['can_delete']),
+        canExport: asBool(j['can_export']),
+        graceDays: asInt(j['grace_days'], 7),
+        scheduledFor: asStringOrNull(j['deletion_scheduled_for']),
+        blockers: asStringList(j['blockers']),
+        confirmWithPassword: asString(j['confirm_with'], 'password') == 'password',
+      );
 }

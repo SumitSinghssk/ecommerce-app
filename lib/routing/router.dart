@@ -8,6 +8,7 @@ import '../domain/models/catalog.dart';
 import '../ui/features/account/view_models/orders_view_model.dart';
 import '../ui/features/account/views/account_screen.dart';
 import '../ui/features/account/views/orders_screens.dart';
+import '../ui/features/account/views/more_screens.dart';
 import '../ui/features/account/views/support_screens.dart';
 import '../ui/features/flash_sale/flash_sale_screen.dart';
 import '../ui/features/product_detail/views/reviews_compare_screens.dart';
@@ -43,9 +44,7 @@ GoRouter createRouter(AuthRepository auth) => GoRouter(
       refreshListenable: auth,
       // Checkout, orders and addresses need a signed-in customer.
       redirect: (context, state) {
-        final path = state.uri.path;
-        final protected = Routes.protectedPaths.any((p) => path == p || path.startsWith('$p/'));
-        if (protected && !auth.isSignedIn) return Routes.loginThen(state.uri.toString());
+        if (Routes.isProtected(state.uri.path) && !auth.isSignedIn) return Routes.loginThen(state.uri.toString());
         return null;
       },
       routes: [
@@ -140,6 +139,12 @@ GoRouter createRouter(AuthRepository auth) => GoRouter(
           builder: (context, _) => FlashSaleScreen(viewModel: FlashSaleViewModel(shop: context.read())),
         ),
         GoRoute(parentNavigatorKey: _rootKey, path: Routes.compare, builder: (_, _) => const CompareScreen()),
+        GoRoute(
+          parentNavigatorKey: _rootKey,
+          path: Routes.trackOrder,
+          builder: (_, state) => TrackOrderScreen(orderNumber: state.uri.queryParameters['order']),
+        ),
+        GoRoute(parentNavigatorKey: _rootKey, path: Routes.bulkOrder, builder: (_, _) => const BulkOrderScreen()),
         GoRoute(parentNavigatorKey: _rootKey, path: Routes.profile, builder: (_, _) => const ProfileScreen()),
         GoRoute(parentNavigatorKey: _rootKey, path: Routes.returns, builder: (_, _) => const ReturnsScreen()),
         GoRoute(parentNavigatorKey: _rootKey, path: Routes.referral, builder: (_, _) => const ReferralScreen()),
@@ -178,7 +183,12 @@ GoRouter createRouter(AuthRepository auth) => GoRouter(
           parentNavigatorKey: _rootKey,
           path: Routes.checkout,
           builder: (context, _) => CheckoutScreen(
-            viewModel: CheckoutViewModel(checkout: context.read(), account: context.read(), cart: context.read()),
+            viewModel: CheckoutViewModel(
+              checkout: context.read(),
+              account: context.read(),
+              cart: context.read(),
+              isGuest: !context.read<AuthRepository>().isSignedIn,
+            ),
           ),
         ),
         GoRoute(
